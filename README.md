@@ -7,6 +7,8 @@
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 [![CI](https://github.com/cryptuon/blockchain-compression/actions/workflows/ci.yml/badge.svg)](https://github.com/cryptuon/blockchain-compression/actions)
 
+**[🌐 Site](https://blockchain-compression.cryptuon.com/) · [📚 Docs](https://docs.cryptuon.com/blockchain-compression/) · [📦 crates.io](https://crates.io/crates/blockchain-compression) · [🔬 Cryptuon Research](https://github.com/cryptuon)**
+
 ---
 
 ## Why blockchain-compression?
@@ -97,3 +99,13 @@ cargo bench --features zstd
 ## License
 
 MIT
+
+---
+
+## Part of Cryptuon Research
+
+`blockchain-compression` is one of [20 open-source blockchain-infrastructure projects](https://www.cryptuon.com/projects) from **[Cryptuon Research](https://www.cryptuon.com)** — blockchain theory, shipped as protocols.
+
+**Related projects:** [commit-reveal](https://commit-reveal.cryptuon.com/) · [SolanaVault](https://solanavault.cryptuon.com/) · [Zig-EVM](https://zig-evm.cryptuon.com/)
+
+Docs: [docs.cryptuon.com/blockchain-compression](https://docs.cryptuon.com/blockchain-compression/) · Contact: [contact@cryptuon.com](mailto:contact@cryptuon.com)

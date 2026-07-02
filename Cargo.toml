@@ -2,11 +2,11 @@
 name = "blockchain-compression"
 version = "0.1.0"
 edition = "2021"
-authors = ["Cryptuon Team <team@cryptuon.com>"]
+authors = ["Cryptuon Research <contact@cryptuon.com>"]
 description = "High-performance compression library optimized for blockchain data structures"
 license = "MIT"
 repository = "https://github.com/cryptuon/blockchain-compression"
-homepage = "https://cryptuon.github.io/blockchain-compression"
+homepage = "https://blockchain-compression.cryptuon.com/"
 documentation = "https://docs.rs/blockchain-compression"
 keywords = ["compression", "blockchain", "pattern-recognition", "solana", "ethereum"]
 categories = ["compression", "algorithms", "data-structures"]
