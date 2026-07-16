@@ -13,7 +13,28 @@
 
 ## Why blockchain-compression?
 
-Blockchain data is full of repeated structures -- program IDs, public keys, signatures, common amounts -- that general-purpose compressors don't exploit. This library uses Zstandard with custom dictionaries trained on blockchain-specific byte patterns to achieve dramatically better compression ratios while guaranteeing perfect data integrity.
+As chains grow, the cost of *storing* and *moving* their history grows with them. Archival nodes, indexers, RPC providers, and DePIN storage networks all pay that bill — and it only goes up. Blockchain data is full of repeated structures -- program IDs, public keys, signatures, common lamport amounts -- that general-purpose compressors don't exploit. This library uses Zstandard with custom dictionaries trained on Solana-specific byte patterns to achieve dramatically better compression ratios while guaranteeing perfect, lossless data integrity.
+
+The measured headline is **up to 60:1 on archival workloads with the `MaxCompression` preset**. Ratios elsewhere are workload-dependent — the tables below are honest about that.
+
+### Why this matters in 2026
+
+State bloat and data movement are the unglamorous core of blockchain scaling. The 2026 conversation is dominated by agentic payments, verifiable and on-chain AI, RWA, parallel EVM, and atomic composability — but every one of those produces *more* on-chain state and *more* history that somebody has to keep. DePIN storage networks and archival infrastructure are where that cost lands. A dictionary-aware, lossless, dependency-light compressor sits squarely in that lane: cheaper archives, cheaper backfills, cheaper cold storage, cheaper data egress between nodes.
+
+See the [**Roadmap**](ROADMAP.md) for where this is headed and the cheapest path to a production-grade crate.
+
+### How it compares
+
+Run both encoders on a sample of *your* data — the ratio you measure on your workload is the only one that matters. As a starting point:
+
+| Approach | Dictionary support | Chain-data ratio | Tradeoff | Maturity |
+|----------|-------------------|------------------|----------|----------|
+| **blockchain-compression** | Solana-tuned dictionaries | Highest on Solana-shaped data (up to 60:1 archival, `MaxCompression`) | Ratio gain is largest on repetitive chain data; on arbitrary blobs it falls back to plain zstd | Young crate, actively developed |
+| Raw Zstandard | Generic dictionaries only | Strong general-purpose; no chain-specific priors | Excellent all-rounder; leaves chain-pattern ratio on the table | Mature, battle-tested |
+| gzip / DEFLATE | None; small history window | Weakest of the three on chain data | Ubiquitous, tiny footprint, decades of track record | Very mature (shipped here behind the `deflate` flag) |
+| No compression | — | 1:1 | Zero CPU, maximum storage and egress cost | N/A |
+
+On arbitrary, non-chain data the custom dictionary neither helps nor hurts — you get vanilla Zstandard. The win is concentrated exactly where chain workloads are repetitive: account snapshots, batched transactions, and archival history.
 
 ## Quick Start
 
@@ -91,6 +112,7 @@ cargo bench --features zstd
 
 ## Documentation
 
+- [Roadmap](ROADMAP.md) -- vision, milestones, and the cheapest path to production
 - [API Reference](https://docs.rs/blockchain-compression) -- full Rustdoc on docs.rs
 - [User Guide](documentation/) -- mkdocs-based guides and tutorials
 - [API Details](docs/API.md) -- in-repo API documentation
