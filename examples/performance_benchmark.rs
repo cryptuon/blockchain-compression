@@ -57,10 +57,10 @@ fn throughput_benchmark() -> Result<(), Box<dyn std::error::Error>> {
         assert_eq!(test_data, decompressed);
 
         let ratio = test_data.len() as f64 / compressed.len() as f64;
-        let compress_throughput = test_data.len() as f64 / compress_time.as_secs_f64() / 1_024_1024.0; // MB/s
-        let decompress_throughput = test_data.len() as f64 / decompress_time.as_secs_f64() / 1_024_1024.0; // MB/s
+        let compress_throughput = test_data.len() as f64 / compress_time.as_secs_f64() / (1024.0 * 1024.0); // MiB/s
+        let decompress_throughput = test_data.len() as f64 / decompress_time.as_secs_f64() / (1024.0 * 1024.0); // MiB/s
 
-        println!("{:15} | {:>6.1}:1 | {:>9.1} MB/s | {:>9.1} MB/s | {:>6} B",
+        println!("{:15} | {:>6.1}:1 | {:>9.1} MiB/s | {:>9.1} MiB/s | {:>6} B",
                  name, ratio, compress_throughput, decompress_throughput, compressed.len());
     }
     println!();
@@ -90,9 +90,9 @@ fn size_scaling_benchmark() -> Result<(), Box<dyn std::error::Error>> {
         assert_eq!(test_data, decompressed);
 
         let ratio = test_data.len() as f64 / compressed.len() as f64;
-        let throughput = test_data.len() as f64 / duration.as_secs_f64() / 1_024_1024.0; // MB/s
+        let throughput = test_data.len() as f64 / duration.as_secs_f64() / (1024.0 * 1024.0); // MiB/s
 
-        println!("{:>8} B | {:>6.1}:1 | {:>9.1} MB/s | {:>8} B",
+        println!("{:>8} B | {:>6.1}:1 | {:>9.1} MiB/s | {:>8} B",
                  size, ratio, throughput, compressed.len());
     }
     println!();
@@ -101,7 +101,7 @@ fn size_scaling_benchmark() -> Result<(), Box<dyn std::error::Error>> {
 }
 
 fn real_world_data_benchmark() -> Result<(), Box<dyn std::error::Error>> {
-    println!("🌍 Real-World Data Patterns");
+    println!("🧪 Synthetic Data Patterns (hand-built, not real ledger data)");
     println!("---------------------------");
 
     let test_cases = vec![
@@ -202,6 +202,10 @@ fn create_account_state_data() -> Vec<u8> {
 }
 
 fn create_random_data(size: usize) -> Vec<u8> {
-    // Create pseudo-random data (worst case for compression)
-    (0..size).map(|i| ((i * 7 + 13) % 256) as u8).collect()
+    // Seeded pseudo-random bytes: the worst case for any compressor. The
+    // previous generator ((i * 7 + 13) % 256) repeated every 256 bytes and
+    // compressed at more than 30:1, which is not a worst case.
+    use rand::{Rng, SeedableRng};
+    let mut rng = rand::rngs::StdRng::seed_from_u64(42);
+    (0..size).map(|_| rng.gen::<u8>()).collect()
 }
