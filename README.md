@@ -129,6 +129,15 @@ A criterion benchmark (`cargo bench`) is planned in [#7](https://github.com/cryp
 
 Open work is on the [roadmap board](https://github.com/orgs/cryptuon/projects/1) and in issues labelled [`good first issue`](https://github.com/cryptuon/blockchain-compression/labels/good%20first%20issue) and [`agent-ready`](https://github.com/cryptuon/blockchain-compression/labels/agent-ready). See [CONTRIBUTING.md](CONTRIBUTING.md) and [AGENTS.md](AGENTS.md). Questions go to [Discussions](https://github.com/cryptuon/blockchain-compression/discussions).
 
+## Contributors
+
+Thanks to everyone who has contributed. Pick an issue labelled [`good first issue`](https://github.com/cryptuon/blockchain-compression/issues?q=is%3Aopen+label%3A%22good+first+issue%22)
+or browse the [roadmap board](https://github.com/orgs/cryptuon/projects/1) to join them.
+
+[![Contributors](https://contrib.rocks/image?repo=cryptuon/blockchain-compression)](https://github.com/cryptuon/blockchain-compression/graphs/contributors)
+
+See the [org-wide contributors wall](https://github.com/cryptuon/.github/blob/main/CONTRIBUTORS.md).
+
 ## License
 
 MIT
