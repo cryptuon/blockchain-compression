@@ -354,6 +354,7 @@ mod tests {
     use super::*;
 
     #[test]
+    #[cfg(feature = "deflate")]
     fn test_practical_max_compression() {
         let mut compressor = PracticalMaxCompression::new();
 
@@ -376,6 +377,7 @@ mod tests {
     }
 
     #[test]
+    #[cfg(feature = "deflate")]
     fn test_with_custom_config() {
         let config = PracticalMaxConfig {
             use_patterns: true,

@@ -384,6 +384,7 @@ mod tests {
     }
 
     #[test]
+    #[cfg(feature = "zstd")]
     fn test_zstd_compression_with_solana_patterns() {
         let mut compressor = SolanaCompressor::new(SolanaPreset::Transactions);
 

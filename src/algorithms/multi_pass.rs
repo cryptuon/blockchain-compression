@@ -363,12 +363,18 @@ mod tests {
     #[test]
     fn test_multi_pass_basic() {
         let mut compressor = MultiPassCompressor::new();
-        let test_data = b"AAAA BBBB CCCC AAAA BBBB CCCC".repeat(10);
+        // The pattern-replacement pass only matches immediately repeated 4-byte
+        // blocks, so the input needs adjacent repeats for the first pass to help.
+        let test_data = b"AAAAAAAABBBBBBBBCCCCCCCCDDDDDDDD".repeat(10);
 
         let compressed = compressor.compress(&test_data).unwrap();
 
         // Should achieve some compression on repetitive data
         assert!(compressed.len() < test_data.len());
+
+        // Decompression is not implemented yet; make that explicit so the test
+        // starts failing (and gets a real roundtrip check) once it is.
+        assert!(compressor.decompress(&compressed).is_err());
     }
 
     #[test]

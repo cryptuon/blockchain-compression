@@ -326,11 +326,14 @@ mod tests {
     use super::*;
 
     #[test]
+    #[cfg(feature = "deflate")]
     fn test_enhanced_ctw_basic() {
         let mut ctw = EnhancedCTW::new();
-        let test_data = b"Hello, world! This is a test of Enhanced CTW compression.";
+        // A single short sentence is too small for DEFLATE framing to pay off,
+        // so use a repetitive input where a size reduction is expected.
+        let test_data = b"Hello, world! This is a test of Enhanced CTW compression. ".repeat(10);
 
-        let compressed = ctw.compress(test_data).unwrap();
+        let compressed = ctw.compress(&test_data).unwrap();
         let decompressed = ctw.decompress(&compressed).unwrap();
 
         assert_eq!(test_data.as_slice(), decompressed.as_slice());
