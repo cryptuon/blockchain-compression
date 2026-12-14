@@ -59,6 +59,10 @@ required-features = ["zstd"]
 name = "solanavault_integration"
 required-features = ["zstd"]
 
+[[example]]
+name = "measure_dir"
+required-features = ["zstd"]
+
 
 [profile.release]
 lto = true
