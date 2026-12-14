@@ -17,6 +17,8 @@ As chains grow, the cost of *storing* and *moving* their history grows with them
 
 **Current state (December 2026):** compression ratios are workload-dependent and a reproducible benchmark on real, post-Alpenglow Solana data is in progress ([#7](https://github.com/cryptuon/blockchain-compression/issues/7)). On synthetic Solana-shaped binary data (random signatures, pubkeys drawn from a shared pool), the presets measured between about 1.5:1 and 3:1 depending on how often keys repeat, roughly the same as plain zstd at the same level. The built-in dictionary does not yet beat plain zstd on binary data ([#8](https://github.com/cryptuon/blockchain-compression/issues/8)). Earlier "up to 60:1" figures came from highly repetitive synthetic fixtures and have been withdrawn.
 
+**Token:** none. This project has no token, and none is planned.
+
 ### Why this matters in 2026
 
 State bloat and data movement are the unglamorous core of blockchain scaling. The 2026 conversation is dominated by agentic payments, verifiable and on-chain AI, RWA, parallel EVM, and atomic composability — but every one of those produces *more* on-chain state and *more* history that somebody has to keep. DePIN storage networks and archival infrastructure are where that cost lands. A dictionary-aware, lossless, dependency-light compressor sits squarely in that lane: cheaper archives, cheaper backfills, cheaper cold storage, cheaper data egress between nodes.
