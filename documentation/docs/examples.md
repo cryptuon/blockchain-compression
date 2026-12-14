@@ -1,6 +1,6 @@
 # Examples
 
-The `examples/` directory contains three runnable examples. Run them with:
+The `examples/` directory contains four runnable examples. Run them with:
 
 ```bash
 cargo run --example <name> --features zstd
@@ -79,6 +79,19 @@ cargo run --example solanavault_integration --features zstd
 
 !!! note
     This example demonstrates the adapter pattern but requires the `vault-core` crate for full compilation. It serves as a reference for integration architecture.
+
+## measure_dir
+
+Measures every preset, and plain zstd at the same level, on a directory of your own files.
+
+```bash
+cargo run --release --example measure_dir --features zstd -- path/to/your/sample
+```
+
+**What it covers:**
+
+- One TSV row per file and codec: bytes, level, compressed size, ratio, compress and decompress throughput
+- A roundtrip check on every row, so the run exits non-zero if a file does not decompress to its original bytes
 
 ## Running All Examples
 

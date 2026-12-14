@@ -38,6 +38,14 @@ Run both encoders on a sample of *your* data — the ratio you measure on your w
 
 On arbitrary, non-chain data you get vanilla Zstandard. Any gain from chain-specific dictionaries will be concentrated where chain workloads are repetitive (account snapshots, batched transactions, archival history), and is not yet demonstrated.
 
+### Measure on your data
+
+`measure_dir` runs every preset, and plain zstd at the same level, over the files in a directory, checks each roundtrip and prints one TSV row per file and codec:
+
+```bash
+cargo run --release --example measure_dir --features zstd -- path/to/your/sample
+```
+
 ## Quick Start
 
 Add to your `Cargo.toml`:

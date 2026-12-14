@@ -113,6 +113,11 @@ impl SolanaCompressor {
         }
     }
 
+    /// Zstd compression level this compressor was built with
+    pub fn compression_level(&self) -> i32 {
+        self.compression_level
+    }
+
     /// Convert preset to compression level
     fn preset_to_level(preset: &SolanaPreset) -> i32 {
         match preset {
