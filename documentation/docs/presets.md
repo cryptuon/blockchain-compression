@@ -4,14 +4,16 @@ Presets configure the Zstandard compression level and dictionary strategy for sp
 
 ## Preset Overview
 
-| Preset | Zstd Level | Ratio | Speed | Best For |
-|--------|-----------|-------|-------|----------|
-| `FastCompression` | 3 | 5--15:1 | Fastest | Real-time pipelines |
-| `Transactions` | 3 | 10--30:1 | Fast | Transaction records |
-| `Instructions` | 6 | 10--25:1 | Balanced | Program instruction data |
-| `Accounts` | 6 | 15--40:1 | Balanced | Account state snapshots |
-| `Mixed` | 6 | 12--35:1 | Balanced | Unknown or mixed data |
-| `MaxCompression` | 19 | 20--60:1 | Slowest | Archival, cold storage |
+| Preset | Zstd Level | Speed | Best For |
+|--------|-----------|-------|----------|
+| `FastCompression` | 3 | Fastest | Real-time pipelines |
+| `Transactions` | 3 | Fast | Transaction records |
+| `Instructions` | 6 | Balanced | Program instruction data |
+| `Accounts` | 6 | Balanced | Account state snapshots |
+| `Mixed` | 6 | Balanced | Unknown or mixed data |
+| `MaxCompression` | 19 | Slowest | Archival, cold storage |
+
+Compression ratios depend on your data and are not quoted here until a reproducible benchmark on real, post-Alpenglow Solana data lands ([#7](https://github.com/cryptuon/blockchain-compression/issues/7)). `FastCompression` and `Transactions` currently use the same zstd level, as do `Instructions`, `Accounts` and `Mixed`; they differ only in name today.
 
 ## FastCompression
 

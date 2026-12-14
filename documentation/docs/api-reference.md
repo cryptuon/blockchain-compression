@@ -182,9 +182,12 @@ pub struct SolanaCompressionStats {
 
 ## Algorithm Implementations
 
+!!! warning "Experimental, not lossless"
+    The types in this section are experimental. `PracticalMaxCompression` (and the `PatternEngine` it uses) does not round-trip: decompressed bytes differ from the input ([#5](https://github.com/cryptuon/blockchain-compression/issues/5)). `MultiPassCompressor::decompress` is not implemented. Use `SolanaCompressor` for anything you need back. See the [RFC](https://github.com/cryptuon/blockchain-compression/discussions/3) on their future.
+
 ### `EnhancedCTW`
 
-Context Tree Weighting compression. Prediction-based algorithm using context trees:
+Currently a DEFLATE (level 9) wrapper; the context-tree-weighting model is not implemented yet:
 
 ```rust
 use blockchain_compression::algorithms::EnhancedCTW;
@@ -196,7 +199,7 @@ let decompressed = ctw.decompress(&compressed)?;
 
 ### `MultiPassCompressor`
 
-Applies compression in multiple passes for iterative improvement:
+Applies compression in multiple passes. Decompression is not implemented, so output cannot be read back:
 
 ```rust
 use blockchain_compression::algorithms::MultiPassCompressor;
@@ -207,7 +210,7 @@ let compressed = compressor.compress(&data)?;
 
 ### `PracticalMaxCompression`
 
-Combines pattern engine, CTW, and multi-pass for maximum compression:
+Combines the pattern engine and DEFLATE. **Not lossless** today ([#5](https://github.com/cryptuon/blockchain-compression/issues/5)):
 
 ```rust
 use blockchain_compression::algorithms::PracticalMaxCompression;

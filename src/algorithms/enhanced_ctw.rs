@@ -6,6 +6,13 @@ use crate::core::traits::{CompressionStrategy, CompressionError, CompressionMeta
 use std::collections::HashMap;
 
 /// Enhanced Context Tree Weighting implementation optimized for blockchain data
+///
+/// # Warning: experimental
+///
+/// The context-tree model is not implemented yet; `compress` and `decompress`
+/// currently use DEFLATE (level 9) and require the `deflate` feature.
+/// See <https://github.com/cryptuon/blockchain-compression/issues/5> and
+/// <https://github.com/cryptuon/blockchain-compression/discussions/3>.
 pub struct EnhancedCTW {
     /// Context trees for multiple depths
     context_trees: Vec<ContextTree>,

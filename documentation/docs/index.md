@@ -1,21 +1,23 @@
 # blockchain-compression
 
-**Lossless compression for blockchain data -- up to 60:1 ratios with Zstandard and custom dictionaries, built in Rust.**
+**Rust library for lossless compression of Solana blockchain data, with Zstandard presets for archival and indexing.**
 
 ---
 
 ## Overview
 
-`blockchain-compression` is a Rust library that compresses blockchain data far more efficiently than general-purpose compressors. It achieves this by using Zstandard (zstd) with custom dictionaries trained on common blockchain byte patterns -- program IDs, public keys, signatures, transaction amounts, and instruction data.
+`blockchain-compression` is a Rust library that wraps Zstandard (zstd) in Solana-oriented presets and a built-in dictionary of common program IDs and patterns. Today its ratios are about the same as plain zstd at the same level; a reproducible benchmark on post-Alpenglow Solana data is in progress ([#7](https://github.com/cryptuon/blockchain-compression/issues/7)), and dictionary training is tracked in [#8](https://github.com/cryptuon/blockchain-compression/issues/8).
 
 ## Key Features
 
-- **Up to 60:1 compression ratios** on Solana blockchain data
-- **100% lossless** -- perfect roundtrip fidelity, always
-- **6 compression presets** tuned for different data types and speed/ratio trade-offs
-- **Custom Zstandard dictionaries** built from common Solana program IDs, addresses, and patterns
-- **Multiple backends** -- Zstandard (recommended), DEFLATE, LZ4
-- **Thread-safe** -- use across threads without synchronization
+- **Lossless** -- `SolanaCompressor` returns the exact input bytes
+- **6 compression presets** mapping to zstd levels 3, 6 and 19
+- **Built-in Zstandard dictionary** of common Solana program IDs and patterns (experimental; does not yet beat plain zstd on binary data)
+- **Multiple backends** -- Zstandard (recommended, required by `SolanaCompressor`), DEFLATE, LZ4
+- **`Send` + `Sync` types** -- use one compressor per thread
+
+!!! warning "Experimental types are not lossless"
+    `PracticalMaxCompression`, `PatternEngine`, `MultiPassCompressor` and `EnhancedCTW` are experimental. `PracticalMaxCompression` and `PatternEngine` do not round-trip ([#5](https://github.com/cryptuon/blockchain-compression/issues/5)). Do not use them for data you need back.
 - **Trait-based architecture** -- implement `CompressionStrategy` for custom compressors
 
 ## At a Glance
@@ -31,16 +33,18 @@ let decompressed = compressor.decompress(&compressed)?;
 assert_eq!(data, decompressed.as_slice());
 ```
 
-## Performance
+## Presets
 
-| Preset | Zstd Level | Ratio | Best For |
-|--------|-----------|-------|----------|
-| `FastCompression` | 3 | 5--15:1 | Real-time processing |
-| `Transactions` | 3 | 10--30:1 | Transaction data |
-| `Instructions` | 6 | 10--25:1 | Program instructions |
-| `Accounts` | 6 | 15--40:1 | Account state snapshots |
-| `Mixed` | 6 | 12--35:1 | General-purpose |
-| `MaxCompression` | 19 | 20--60:1 | Archival storage |
+| Preset | Zstd Level | Best For |
+|--------|-----------|----------|
+| `FastCompression` | 3 | Real-time processing |
+| `Transactions` | 3 | Transaction data |
+| `Instructions` | 6 | Program instructions |
+| `Accounts` | 6 | Account state snapshots |
+| `Mixed` | 6 | General-purpose |
+| `MaxCompression` | 19 | Archival storage |
+
+Ratios are workload-dependent. Measure on a sample of your own data.
 
 ## Next Steps
 

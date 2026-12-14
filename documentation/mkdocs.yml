@@ -1,5 +1,5 @@
 site_name: blockchain-compression
-site_description: High-performance lossless compression for blockchain data, built in Rust
+site_description: Rust library for lossless compression of Solana blockchain data, with Zstandard presets for archival and indexing.
 site_url: https://docs.cryptuon.com/blockchain-compression/
 site_author: Cryptuon Research
 repo_url: https://github.com/cryptuon/blockchain-compression

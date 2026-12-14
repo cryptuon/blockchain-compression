@@ -9,6 +9,13 @@ use crate::algorithms::multi_pass::MultiPassCompressor;
 use serde::{Serialize, Deserialize};
 
 /// Practical Maximum Compression engine combining all techniques
+///
+/// # Warning: experimental
+///
+/// This type is **not lossless**: `decompress` can return bytes that differ
+/// from the original input. Do not use it for data you need back.
+/// See <https://github.com/cryptuon/blockchain-compression/issues/5> and
+/// <https://github.com/cryptuon/blockchain-compression/discussions/3>.
 pub struct PracticalMaxCompression {
     /// Pattern engine for blockchain-specific patterns
     pattern_engine: PatternEngine,

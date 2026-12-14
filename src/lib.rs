@@ -1,18 +1,27 @@
 //! # blockchain-compression
 //!
-//! A high-performance compression library optimized for blockchain data structures.
-//!
-//! This library provides specialized compression algorithms that understand the patterns
-//! and structures common in blockchain data, achieving significantly better compression
-//! ratios than general-purpose algorithms.
+//! Lossless compression of Solana blockchain data, with Zstandard presets for
+//! archival and indexing.
 //!
 //! ## Features
 //!
-//! - **Pattern Recognition**: Automatically detects and compresses blockchain-specific patterns
-//! - **Multi-Algorithm Support**: Multiple compression backends (DEFLATE, LZ4, Zstd)
-//! - **Blockchain Presets**: Pre-configured for different blockchain ecosystems
-//! - **High Performance**: Optimized for throughput and compression ratio
-//! - **Composable**: Trait-based architecture allows for custom compression strategies
+//! - **Solana presets**: [`SolanaCompressor`] wraps Zstandard (requires the `zstd`
+//!   feature) and returns the exact input bytes on decompression.
+//! - **Multiple backends**: DEFLATE, LZ4 and Zstd behind feature flags.
+//! - **Composable**: trait-based architecture for custom compression strategies.
+//!
+//! Compression ratios are workload-dependent. A reproducible benchmark on real
+//! Solana data is tracked in
+//! <https://github.com/cryptuon/blockchain-compression/issues/7>.
+//!
+//! ## Experimental types
+//!
+//! [`PracticalMaxCompression`], [`core::PatternEngine`], [`MultiPassCompressor`]
+//! and [`EnhancedCTW`] are experimental. `PracticalMaxCompression` and
+//! `PatternEngine` are **not lossless** today (decompressed bytes can differ
+//! from the input, see
+//! <https://github.com/cryptuon/blockchain-compression/issues/5>), and
+//! `MultiPassCompressor` cannot decompress. Do not use them for data you need back.
 //!
 //! ## Quick Start
 //!

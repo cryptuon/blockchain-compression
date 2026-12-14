@@ -37,9 +37,9 @@ CompressionStrategy (core trait)
 
 **Algorithms** (`src/algorithms/`) implements compression algorithms:
 
-- `EnhancedCTW` -- prediction-based compression using context tree weighting
-- `MultiPassCompressor` -- applies compression in multiple passes, stopping when improvement drops below a threshold
-- `PracticalMaxCompression` -- orchestrates pattern engine + CTW + multi-pass for maximum compression
+- `EnhancedCTW` -- intended as context tree weighting; currently a DEFLATE wrapper
+- `MultiPassCompressor` -- applies compression in multiple passes, stopping when improvement drops below a threshold; no decompressor yet
+- `PracticalMaxCompression` -- orchestrates pattern engine + DEFLATE; experimental and **not lossless** ([#5](https://github.com/cryptuon/blockchain-compression/issues/5))
 
 **Presets** (`src/presets/`) provides blockchain-specific configurations. The `SolanaCompressor` wraps Zstandard with custom dictionaries built from common Solana byte patterns.
 
@@ -54,6 +54,8 @@ The Solana compressor builds a custom Zstandard dictionary at initialization fro
 5. Base58 character set
 
 This dictionary is passed to the Zstandard encoder/decoder, allowing it to reference these common byte sequences during compression without storing them in the output.
+
+Note: these patterns are stored as text (base58 and hex strings), while real ledger and account data is binary. On binary data the dictionary currently gives no gain over plain zstd. Replacing it with a dictionary trained on real samples, and recording a dictionary ID in the output, is tracked in [#8](https://github.com/cryptuon/blockchain-compression/issues/8) and [#9](https://github.com/cryptuon/blockchain-compression/issues/9).
 
 ### Compression Flow
 

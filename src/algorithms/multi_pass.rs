@@ -10,6 +10,13 @@ use crate::algorithms::enhanced_ctw::EnhancedCTW;
 use std::collections::HashMap;
 
 /// Multi-pass compression engine that applies multiple strategies
+///
+/// # Warning: experimental
+///
+/// `decompress` is not implemented and always returns an error, so output
+/// from this type cannot be read back.
+/// See <https://github.com/cryptuon/blockchain-compression/issues/5> and
+/// <https://github.com/cryptuon/blockchain-compression/discussions/3>.
 pub struct MultiPassCompressor {
     /// Individual compression stages
     stages: Vec<EnhancedCTW>,

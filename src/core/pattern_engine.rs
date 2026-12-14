@@ -28,6 +28,14 @@ struct SerializedPattern {
 }
 
 /// A generic pattern-based compression engine
+///
+/// # Warning: experimental
+///
+/// This type is **not lossless**: the pattern table is not stored in the output,
+/// pattern IDs can collide and marker bytes are not escaped, so `decompress`
+/// can return bytes that differ from the input.
+/// See <https://github.com/cryptuon/blockchain-compression/issues/5> and
+/// <https://github.com/cryptuon/blockchain-compression/discussions/3>.
 #[derive(Debug, Clone)]
 pub struct PatternEngine {
     /// Configuration for pattern recognition

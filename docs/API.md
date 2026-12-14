@@ -2,7 +2,7 @@
 
 ## Overview
 
-The blockchain-compression library provides high-performance, blockchain-optimized compression with up to 60:1 compression ratios and 100% data integrity guarantee.
+The blockchain-compression library wraps Zstandard in Solana-oriented presets. `SolanaCompressor` is lossless; the experimental `PracticalMaxCompression` and `PatternEngine` are not (see [#5](https://github.com/cryptuon/blockchain-compression/issues/5)). Ratios are workload-dependent; see [#7](https://github.com/cryptuon/blockchain-compression/issues/7) for the benchmark in progress.
 
 ## Core Traits
 
@@ -162,14 +162,14 @@ pub enum SolanaPreset {
 
 ### Preset Characteristics
 
-| Preset | Compression Level | Speed | Typical Ratio | Best For |
-|--------|------------------|-------|---------------|----------|
-| `FastCompression` | 3 | ⚡⚡⚡ | 5-15:1 | Real-time processing |
-| `Transactions` | 3 | ⚡⚡ | 10-30:1 | Transaction data |
-| `Accounts` | 6 | ⚡ | 15-40:1 | Account states |
-| `Instructions` | 6 | ⚡ | 12-25:1 | Program instructions |
-| `Mixed` | 6 | ⚡ | 12-35:1 | General purpose |
-| `MaxCompression` | 22 | ⚡ | 20-60:1 | Archival storage |
+| Preset | Zstd Level | Best For |
+|--------|-----------|----------|
+| `FastCompression` | 3 | Real-time processing |
+| `Transactions` | 3 | Transaction data |
+| `Accounts` | 6 | Account states |
+| `Instructions` | 6 | Program instructions |
+| `Mixed` | 6 | General purpose |
+| `MaxCompression` | 19 | Archival storage |
 
 ## SolanaVault Integration API
 

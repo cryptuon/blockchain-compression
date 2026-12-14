@@ -13,11 +13,16 @@ pay that bill. General-purpose compressors leave ratio on the table because they
 don't know that chain data is full of repeated structures — program IDs, public
 keys, signatures, common lamport amounts. This library exists to close that gap:
 a small, dependency-light crate that turns Solana byte patterns into
-dramatically smaller archives without ever risking data integrity.
+smaller archives without ever risking data integrity.
 
-The measured headline figure is **up to 60:1 on archival workloads with the
-`MaxCompression` preset**. Everything else is workload-dependent, and the roadmap
-below is oriented around making that honesty verifiable and reproducible.
+There is no headline ratio yet. An earlier "up to 60:1" figure came from
+highly repetitive synthetic fixtures and has been withdrawn. On synthetic
+Solana-shaped binary data the presets currently perform about the same as plain
+zstd at the same level. The roadmap below is about publishing a reproducible
+benchmark on real, post-Alpenglow ledger data
+([#7](https://github.com/cryptuon/blockchain-compression/issues/7)) and then
+making the dictionary earn its keep
+([#8](https://github.com/cryptuon/blockchain-compression/issues/8)).
 
 ## Cheapest path to production
 
@@ -34,7 +39,7 @@ The cheapest credible path to production is therefore near-zero-cost:
    In rough priority order:
    - **Cross-workload benchmarks** — publish ratios for transactions, accounts,
      instructions, and mixed data against raw Zstandard, gzip/DEFLATE, and "no
-     compression", so the 60:1 headline is understood as one point on a curve.
+     compression", on post-Alpenglow data, so any ratio we quote is reproducible.
    - **Dictionary versioning & compatibility** — every compressed blob must
      record which dictionary produced it, with a documented compatibility
      policy so archives stay decompressible across releases.
@@ -66,10 +71,11 @@ archives, cheaper backfills, cheaper cold storage.
 ### Now — `0.1.x` (published, honest, tested)
 - [x] Six Solana presets from `FastCompression` to `MaxCompression`
 - [x] Zstandard / DEFLATE / LZ4 backends behind feature flags
-- [x] 100% lossless roundtrip validation
-- [ ] Publish / refresh on crates.io
-- [ ] Cross-workload benchmark table checked into the repo
-- [ ] CI matrix across feature flags
+- [x] Lossless roundtrip for `SolanaCompressor` (zstd)
+- [x] CI across feature flags
+- [ ] Publish / refresh on crates.io ([#13](https://github.com/cryptuon/blockchain-compression/issues/13))
+- [ ] Cross-workload benchmark table checked into the repo ([#7](https://github.com/cryptuon/blockchain-compression/issues/7))
+- [ ] Fix, gate or remove the experimental, non-lossless compressors ([#5](https://github.com/cryptuon/blockchain-compression/issues/5))
 
 ### Next — `0.2.x` (integration-grade)
 - [ ] Streaming compress/decompress API for large archives
