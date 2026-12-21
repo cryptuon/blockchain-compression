@@ -1,0 +1,36 @@
+# Changelog
+
+All notable changes to this project are documented in this file.
+
+The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
+and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+
+## [Unreleased]
+
+### Added
+
+- `measure_dir` example for measuring the compression ratio on your own data (#36).
+- CI on GitHub Actions.
+
+### Changed
+
+- The "up to 60:1" ratio claim is withdrawn; the README reports measured ratios
+  on synthetic Solana-shaped data and flags the experimental types that are not lossless.
+
+### Fixed
+
+- Examples report throughput in the correct units, and the random-data case is random.
+- Tests that could not pass.
+
+## [0.1.0] - 2026-04-08
+
+Published to crates.io as `blockchain-compression` 0.1.0. There is no git tag for this version.
+
+### Added
+
+- Lossless compression for Solana blockchain data built on Zstandard, with a
+  built-in dictionary and Solana presets (`SolanaCompressor`).
+- Experimental pattern engine, multi-pass and "practical max" algorithms.
+- Trait-based API, integration tests and examples.
+
+[Unreleased]: https://github.com/cryptuon/blockchain-compression/commits/main

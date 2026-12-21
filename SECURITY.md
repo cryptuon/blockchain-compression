@@ -2,10 +2,10 @@
 
 ## Reporting a vulnerability
 
-Please report vulnerabilities privately. **Do not open a public issue.**
+blockchain-compression is pre-launch. Security findings are tracked in **public issues** on purpose, so that fixes and discussion stay visible.
 
-1. **Preferred:** use GitHub private vulnerability reporting. Go to the repository's **Security** tab and choose **Report a vulnerability** (https://github.com/cryptuon/blockchain-compression/security/advisories/new).
-2. **Fallback:** email **contact@cryptuon.com** with "SECURITY: blockchain-compression" in the subject.
+1. **Default:** open an issue with the `security` label: https://github.com/cryptuon/blockchain-compression/issues/new
+2. **If a finding must stay private** (for example, it affects a deployment someone else runs), use **[Report a vulnerability](https://github.com/cryptuon/blockchain-compression/security/advisories/new)** instead, or email **contact@cryptuon.com** with "SECURITY: blockchain-compression" in the subject.
 
 Expect an initial acknowledgement within a few working days.
 
@@ -24,7 +24,7 @@ For a compression library the main risks are in decompression of untrusted input
 
 We'll work with you to understand the issue, assess severity, and prepare a fix. We ask that you:
 
-- Give a reasonable window for a fix to land before any public disclosure
+- If you reported privately, give a reasonable window for a fix to land before disclosing it publicly
 - Avoid testing against shared infrastructure, third-party services, or other users' data
 - Don't use the vulnerability beyond what's needed to demonstrate it
 
