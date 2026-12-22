@@ -3,7 +3,7 @@
 //! This module provides a configurable pattern-based compression system that can
 //! be adapted for different blockchain data types and structures.
 
-use super::traits::{CompressionError, CompressionMetadata, CompressionStats, PatternCompressionStrategy, PatternInfo};
+use super::traits::{CompressionError, CompressionMetadata, CompressionStats, PatternInfo};
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use std::time::Instant;
@@ -21,7 +21,7 @@ pub struct CompressedPackage {
 
 /// Serialized pattern for storage in compressed data
 #[derive(Debug, Clone, Serialize, Deserialize)]
-struct SerializedPattern {
+pub struct SerializedPattern {
     id: String,
     data: Vec<u8>,
     marker: u8,
@@ -253,7 +253,7 @@ impl PatternEngine {
         }
 
         // Auto-optimize patterns if enabled
-        if self.config.auto_optimize && self.stats.compressions % 100 == 0 {
+        if self.config.auto_optimize && self.stats.compressions.is_multiple_of(100) {
             self.optimize_patterns_internal()?;
         }
 
@@ -281,7 +281,9 @@ impl PatternEngine {
                         continue;
                     } else {
                         // Pattern not found - try to reconstruct it deterministically
-                        if let Some(reconstructed) = self.reconstruct_deterministic_pattern(&config, pattern_id) {
+                        if let Some(reconstructed) =
+                            self.reconstruct_deterministic_pattern(config, pattern_id)
+                        {
                             result.extend_from_slice(&reconstructed);
                             pos += 2;
                             continue;
@@ -301,13 +303,13 @@ impl PatternEngine {
     /// Apply backend compression after pattern replacement
     fn apply_backend_compression(&self, data: &[u8]) -> Result<Vec<u8>, CompressionError> {
         match &self.config.backend {
-            CompressionBackend::Deflate { level } => {
+            CompressionBackend::Deflate { level: _level } => {
                 #[cfg(feature = "deflate")]
                 {
                     use flate2::{write::DeflateEncoder, Compression};
                     use std::io::Write;
 
-                    let mut encoder = DeflateEncoder::new(Vec::new(), Compression::new(*level));
+                    let mut encoder = DeflateEncoder::new(Vec::new(), Compression::new(*_level));
                     encoder.write_all(data).map_err(CompressionError::Io)?;
                     encoder.finish().map_err(CompressionError::Io)
                 }
@@ -318,7 +320,7 @@ impl PatternEngine {
                     })
                 }
             }
-            CompressionBackend::Lz4 { acceleration } => {
+            CompressionBackend::Lz4 { .. } => {
                 #[cfg(feature = "lz4")]
                 {
                     use lz4_flex::compress_prepend_size;
@@ -331,10 +333,10 @@ impl PatternEngine {
                     })
                 }
             }
-            CompressionBackend::Zstd { level } => {
+            CompressionBackend::Zstd { level: _level } => {
                 #[cfg(feature = "zstd")]
                 {
-                    zstd::bulk::compress(data, *level).map_err(|e| CompressionError::Internal {
+                    zstd::bulk::compress(data, *_level).map_err(|e| CompressionError::Internal {
                         message: format!("Zstd compression failed: {}", e),
                     })
                 }
@@ -555,59 +557,6 @@ impl PatternEngine {
         }
 
         hash
-    }
-
-    /// Serialize active patterns for storage in compressed data
-    fn serialize_active_patterns(&self) -> Result<Vec<SerializedPattern>, CompressionError> {
-        let mut serialized = Vec::new();
-        for (id, pattern) in &self.patterns {
-            serialized.push(SerializedPattern {
-                id: id.clone(),
-                data: pattern.data.clone(),
-                marker: pattern.marker,
-            });
-        }
-        Ok(serialized)
-    }
-
-    /// Create pattern dictionary from serialized patterns
-    fn create_pattern_dictionary(&self, patterns: &[SerializedPattern]) -> Result<HashMap<String, SerializedPattern>, CompressionError> {
-        let mut dict = HashMap::new();
-        for pattern in patterns {
-            dict.insert(pattern.id.clone(), pattern.clone());
-        }
-        Ok(dict)
-    }
-
-    /// Reconstruct patterns using stored pattern dictionary
-    fn reconstruct_patterns_with_dict(&self, data: &[u8], patterns: &HashMap<String, SerializedPattern>) -> Result<Vec<u8>, CompressionError> {
-        let mut result = Vec::new();
-        let mut pos = 0;
-
-        while pos < data.len() {
-            let byte = data[pos];
-
-            // Check if this byte is a pattern marker
-            if let Some(config) = self.config.fixed_patterns.iter().find(|c| c.marker == byte) {
-                if pos + 1 < data.len() {
-                    let pattern_id = data[pos + 1] as u64;
-
-                    // Find the pattern by ID in the stored dictionary
-                    let pattern_id_str = pattern_id.to_string();
-                    if let Some(pattern) = patterns.get(&pattern_id_str) {
-                        result.extend_from_slice(&pattern.data);
-                        pos += 2;
-                        continue;
-                    }
-                }
-            }
-
-            // Not a pattern marker, copy literal byte
-            result.push(byte);
-            pos += 1;
-        }
-
-        Ok(result)
     }
 
     /// Reconstruct common deterministic patterns (fallback method)

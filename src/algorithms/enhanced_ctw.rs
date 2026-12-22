@@ -19,7 +19,7 @@ pub struct EnhancedCTW {
 
     /// Dynamic depth adjustment based on data characteristics
     max_depth: usize,
-    adaptive_depth: bool,
+    _adaptive_depth: bool,
 
     /// Weighting parameters optimized for blockchain data
     alpha: f64,
@@ -37,30 +37,31 @@ pub struct EnhancedCTW {
     stats: CompressionStats,
 }
 
+// Keep the reserved tree storage in the memory estimate until CTW is implemented.
 /// Context tree for prediction
 #[derive(Debug, Clone)]
 struct ContextTree {
-    root: ContextNode,
-    depth: usize,
-    total_symbols: u64,
+    _root: ContextNode,
+    _depth: usize,
+    _total_symbols: u64,
 }
 
 /// Context node in the tree
 #[derive(Debug, Clone)]
 struct ContextNode {
     /// Symbol counts at this node
-    symbol_counts: [u32; 256],
-    total_count: u32,
+    _symbol_counts: [u32; 256],
+    _total_count: u32,
 
     /// Children for extending context
-    children: HashMap<u8, Box<ContextNode>>,
+    _children: HashMap<u8, Box<ContextNode>>,
 
     /// Weighted prediction probability
-    weighted_probability: f64,
+    _weighted_probability: f64,
 
     /// Node statistics
-    prediction_count: u32,
-    accuracy_score: f32,
+    _prediction_count: u32,
+    _accuracy_score: f32,
 }
 
 /// Data characteristics for parameter optimization
@@ -83,7 +84,7 @@ impl EnhancedCTW {
                 ContextTree::new(3),
             ],
             max_depth: 8,
-            adaptive_depth: true,
+            _adaptive_depth: true,
             alpha: 0.5,
             beta: 0.5,
             learning_rate: 0.01,
@@ -216,13 +217,12 @@ impl CompressionStrategy for EnhancedCTW {
     type Error = CompressionError;
 
     fn compress(&mut self, data: &[u8]) -> Result<Vec<u8>, Self::Error> {
-        let start_time = std::time::Instant::now();
-
         #[cfg(feature = "deflate")]
         {
             use flate2::{Compression, write::DeflateEncoder};
             use std::io::Write;
 
+            let start_time = std::time::Instant::now();
             let mut encoder = DeflateEncoder::new(Vec::new(), Compression::best());
             encoder.write_all(data)?;
             let compressed = encoder.finish()?;
@@ -235,6 +235,7 @@ impl CompressionStrategy for EnhancedCTW {
 
         #[cfg(not(feature = "deflate"))]
         {
+            let _ = data;
             Err(CompressionError::Configuration {
                 message: "DEFLATE backend not available. Enable 'deflate' feature.".to_string()
             })
@@ -242,8 +243,6 @@ impl CompressionStrategy for EnhancedCTW {
     }
 
     fn decompress(&self, data: &[u8]) -> Result<Vec<u8>, Self::Error> {
-        let start_time = std::time::Instant::now();
-
         #[cfg(feature = "deflate")]
         {
             use flate2::read::DeflateDecoder;
@@ -253,15 +252,12 @@ impl CompressionStrategy for EnhancedCTW {
             let mut decompressed = Vec::new();
             decoder.read_to_end(&mut decompressed)?;
 
-            let decompression_time = start_time.elapsed().as_nanos() as u64;
-            // Note: Can't mutate self in decompress, so we skip recording here
-            // self.stats.record_decompression(decompression_time);
-
             Ok(decompressed)
         }
 
         #[cfg(not(feature = "deflate"))]
         {
+            let _ = data;
             Err(CompressionError::Configuration {
                 message: "DEFLATE backend not available. Enable 'deflate' feature.".to_string()
             })
@@ -302,9 +298,9 @@ impl CompressionStrategy for EnhancedCTW {
 impl ContextTree {
     fn new(depth: usize) -> Self {
         Self {
-            root: ContextNode::new(),
-            depth,
-            total_symbols: 0,
+            _root: ContextNode::new(),
+            _depth: depth,
+            _total_symbols: 0,
         }
     }
 }
@@ -312,12 +308,12 @@ impl ContextTree {
 impl ContextNode {
     fn new() -> Self {
         Self {
-            symbol_counts: [1u32; 256], // Initialize with 1 to avoid zero probabilities
-            total_count: 256,
-            children: HashMap::new(),
-            weighted_probability: 0.0,
-            prediction_count: 0,
-            accuracy_score: 0.0,
+            _symbol_counts: [1u32; 256], // Initialize with 1 to avoid zero probabilities
+            _total_count: 256,
+            _children: HashMap::new(),
+            _weighted_probability: 0.0,
+            _prediction_count: 0,
+            _accuracy_score: 0.0,
         }
     }
 }

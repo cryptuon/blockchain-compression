@@ -20,8 +20,8 @@ fn create_solana_transaction_data() -> Vec<u8> {
         // Account keys (multiple 32-byte addresses)
         let account_pattern = (i % 5) as u8;
         data.extend_from_slice(&[account_pattern; 32]); // Fee payer
-        data.extend_from_slice(&[((account_pattern + 1) % 5) as u8; 32]); // Program account
-        data.extend_from_slice(&[((account_pattern + 2) % 5) as u8; 32]); // Data account
+        data.extend_from_slice(&[(account_pattern + 1) % 5; 32]); // Program account
+        data.extend_from_slice(&[(account_pattern + 2) % 5; 32]); // Data account
 
         // Recent blockhash (32 bytes)
         data.extend_from_slice(&[(i / 5) as u8; 32]);
@@ -133,9 +133,7 @@ fn test_solana_transaction_compression() {
     // Decompress and verify integrity
     let decompressed = compressor.decompress(&compressed).expect("Decompression should succeed");
 
-    // Check basic integrity - allow some tolerance for adaptive algorithms
-    let size_diff = test_data.len().abs_diff(decompressed.len());
-    assert!(size_diff <= test_data.len() / 20, "Decompressed size should be close to original: expected {}, got {}, diff: {}", test_data.len(), decompressed.len(), size_diff);
+    assert_eq!(decompressed, test_data);
 
     // Should achieve reasonable compression on repetitive blockchain data
     assert!(ratio > 2.0, "Should achieve at least 2:1 compression ratio, got {:.2}:1", ratio);
@@ -317,7 +315,7 @@ fn test_pattern_learning() {
         let mut test_data = create_solana_transaction_data();
 
         // Add some variation
-        test_data.extend_from_slice(&vec![(i * 37) as u8; 100]);
+        test_data.extend_from_slice(&[(i * 37) as u8; 100]);
 
         let compressed = compressor.compress(&test_data).unwrap();
         let ratio = test_data.len() as f64 / compressed.len() as f64;
