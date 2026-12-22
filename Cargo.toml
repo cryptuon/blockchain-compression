@@ -63,6 +63,10 @@ required-features = ["zstd"]
 name = "measure_dir"
 required-features = ["zstd"]
 
+[[example]]
+name = "dict_setup_cost"
+required-features = ["zstd"]
+
 
 [profile.release]
 lto = true
