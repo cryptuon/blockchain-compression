@@ -9,9 +9,6 @@ use serde::{Deserialize, Serialize};
 #[cfg(feature = "zstd")]
 use std::io::{Read, Write};
 
-#[cfg(feature = "solana")]
-use solana_sdk::{pubkey::Pubkey, signature::Signature};
-
 /// Solana-optimized compression engine using Zstandard with custom dictionaries
 pub struct SolanaCompressor {
     /// Compression level (1-22)
@@ -151,46 +148,8 @@ impl SolanaCompressor {
         self.stats = CompressionStats::default();
     }
 
-    /// Get common Solana program IDs that appear frequently
-    #[cfg(feature = "solana")]
-    pub fn common_program_ids() -> Vec<Pubkey> {
-        vec![
-            solana_sdk::system_program::ID,              // System program
-            spl_token::ID,                                // Token program
-            spl_associated_token_account::ID,             // Associated token account
-            solana_sdk::sysvar::rent::ID,                 // Rent sysvar
-            solana_sdk::sysvar::clock::ID,                // Clock sysvar
-            // Add more common program IDs as needed
-        ]
-    }
-
-    /// Pre-populate the compressor with common Solana patterns
-    #[cfg(feature = "solana")]
-    pub fn pre_populate_common_patterns(&mut self) -> Result<(), CompressionError> {
-        // Add common program IDs
-        for program_id in Self::common_program_ids() {
-            self.add_pubkey_pattern(program_id)?;
-        }
-
-        // Add common amounts (powers of 10 in lamports)
-        for i in 0..=9 {
-            let amount = 10_u64.pow(i);
-            self.add_amount_pattern(amount)?;
-        }
-
-        Ok(())
-    }
-
-    /// Add a specific public key pattern
-    #[cfg(feature = "solana")]
-    pub fn add_pubkey_pattern(&mut self, pubkey: Pubkey) -> Result<(), CompressionError> {
-        // This would integrate with the pattern engine to add the pubkey
-        // Implementation would depend on the pattern engine's API
-        Ok(())
-    }
-
     /// Add a specific amount pattern
-    pub fn add_amount_pattern(&mut self, amount: u64) -> Result<(), CompressionError> {
+    pub fn add_amount_pattern(&mut self, _amount: u64) -> Result<(), CompressionError> {
         // This would integrate with the pattern engine to add the amount
         // Implementation would depend on the pattern engine's API
         Ok(())
@@ -227,58 +186,54 @@ pub struct SolanaCompressionStats {
     pub total_solana_bytes_saved: u64,
 }
 
+#[cfg(not(feature = "zstd"))]
+fn without_zstd(data: &[u8]) -> Result<Vec<u8>, CompressionError> {
+    if data.is_empty() {
+        return Ok(Vec::new());
+    }
+    Err(CompressionError::Internal {
+        message: "zstd feature not enabled".to_string(),
+    })
+}
+
 impl CompressionStrategy for SolanaCompressor {
     type Error = CompressionError;
 
+    #[cfg(feature = "zstd")]
     fn compress(&mut self, data: &[u8]) -> Result<Vec<u8>, Self::Error> {
         if data.is_empty() {
             return Ok(Vec::new());
         }
 
-        let _start_time = std::time::Instant::now();
-
         let compressed: Vec<u8> = match &self.dictionary {
             Some(dict) => {
                 // Use custom dictionary for optimal Solana compression
-                #[cfg(feature = "zstd")]
-                {
-                    let mut encoder = zstd::stream::write::Encoder::with_dictionary(Vec::new(), self.compression_level, dict)
-                    .map_err(|e| CompressionError::Internal {
-                        message: format!("Failed to create zstd encoder with dictionary: {}", e),
-                    })?;
+                let mut encoder = zstd::stream::write::Encoder::with_dictionary(
+                    Vec::new(),
+                    self.compression_level,
+                    dict,
+                )
+                .map_err(|e| CompressionError::Internal {
+                    message: format!("Failed to create zstd encoder with dictionary: {}", e),
+                })?;
 
-                encoder.write_all(data)
+                encoder
+                    .write_all(data)
                     .map_err(|e| CompressionError::Internal {
                         message: format!("Failed to write data to zstd encoder: {}", e),
                     })?;
 
-                encoder.finish()
-                    .map_err(|e| CompressionError::Internal {
-                        message: format!("Failed to finish zstd compression: {}", e),
-                    })?
-                }
-                #[cfg(not(feature = "zstd"))]
-                {
-                    return Err(CompressionError::Internal {
-                        message: "zstd feature not enabled".to_string(),
-                    });
-                }
+                encoder.finish().map_err(|e| CompressionError::Internal {
+                    message: format!("Failed to finish zstd compression: {}", e),
+                })?
             }
             None => {
                 // Fallback to standard zstd compression
-                #[cfg(feature = "zstd")]
-                {
-                    zstd::bulk::compress(data, self.compression_level)
-                        .map_err(|e| CompressionError::Internal {
-                            message: format!("zstd compression failed: {}", e),
-                        })?
-                }
-                #[cfg(not(feature = "zstd"))]
-                {
-                    return Err(CompressionError::Internal {
-                        message: "zstd feature not enabled".to_string(),
-                    });
-                }
+                zstd::bulk::compress(data, self.compression_level).map_err(|e| {
+                    CompressionError::Internal {
+                        message: format!("zstd compression failed: {}", e),
+                    }
+                })?
             }
         };
 
@@ -295,59 +250,51 @@ impl CompressionStrategy for SolanaCompressor {
         Ok(compressed)
     }
 
+    #[cfg(feature = "zstd")]
     fn decompress(&self, data: &[u8]) -> Result<Vec<u8>, Self::Error> {
         if data.is_empty() {
             return Ok(Vec::new());
         }
 
-        let _start_time = std::time::Instant::now();
-
         let decompressed: Vec<u8> = match &self.dictionary {
             Some(dict) => {
                 // Use custom dictionary for decompression
-                #[cfg(feature = "zstd")]
-                {
-                    let mut decoder = zstd::stream::read::Decoder::with_dictionary(data, dict)
+                let mut decoder = zstd::stream::read::Decoder::with_dictionary(data, dict)
                     .map_err(|e| CompressionError::Internal {
                         message: format!("Failed to create zstd decoder with dictionary: {}", e),
                     })?;
 
                 let mut decompressed = Vec::new();
-                decoder.read_to_end(&mut decompressed)
+                decoder
+                    .read_to_end(&mut decompressed)
                     .map_err(|e| CompressionError::Internal {
                         message: format!("Failed to decompress with zstd: {}", e),
                     })?;
 
                 decompressed
-                }
-                #[cfg(not(feature = "zstd"))]
-                {
-                    return Err(CompressionError::Internal {
-                        message: "zstd feature not enabled".to_string(),
-                    });
-                }
             }
             None => {
                 // Fallback to standard zstd decompression
-                #[cfg(feature = "zstd")]
-                {
-                    zstd::bulk::decompress(data, 1024 * 1024) // 1MB limit for safety
-                        .map_err(|e| CompressionError::Internal {
-                            message: format!("zstd decompression failed: {}", e),
-                        })?
-                }
-                #[cfg(not(feature = "zstd"))]
-                {
-                    return Err(CompressionError::Internal {
-                        message: "zstd feature not enabled".to_string(),
-                    });
-                }
+                zstd::bulk::decompress(data, 1024 * 1024) // 1MB limit for safety
+                    .map_err(|e| CompressionError::Internal {
+                        message: format!("zstd decompression failed: {}", e),
+                    })?
             }
         };
 
         // Note: Can't update stats here due to &self constraint from trait
 
         Ok(decompressed)
+    }
+
+    #[cfg(not(feature = "zstd"))]
+    fn compress(&mut self, data: &[u8]) -> Result<Vec<u8>, Self::Error> {
+        without_zstd(data)
+    }
+
+    #[cfg(not(feature = "zstd"))]
+    fn decompress(&self, data: &[u8]) -> Result<Vec<u8>, Self::Error> {
+        without_zstd(data)
     }
 
     fn metadata(&self) -> CompressionMetadata {
@@ -373,6 +320,23 @@ impl CompressionStrategy for SolanaCompressor {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    #[cfg(not(feature = "zstd"))]
+    fn test_without_zstd() {
+        let mut compressor = SolanaCompressor::new(SolanaPreset::Mixed);
+        let compressed = compressor.compress(&[]).expect("empty input");
+        assert_eq!(compressed, b"");
+        let decompressed = compressor.decompress(&compressed).expect("empty input");
+        assert_eq!(decompressed, b"");
+        for result in [compressor.compress(b"x"), compressor.decompress(b"x")] {
+            assert!(matches!(
+                result,
+                Err(CompressionError::Internal { message }) if message == "zstd feature not enabled"
+            ));
+        }
+        assert_eq!(compressor.stats().compressions, 0);
+    }
 
     #[test]
     fn test_solana_compressor_creation() {

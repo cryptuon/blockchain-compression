@@ -45,5 +45,6 @@ jobs:
       - run: cargo check --no-default-features
       - run: cargo check --no-default-features --features lz4
       - run: cargo build --examples --features zstd
-      # Clippy is informational for now; making it warning-free is tracked in an issue.
       - run: cargo clippy --all-targets --all-features
+        env:
+          RUSTFLAGS: -Dwarnings

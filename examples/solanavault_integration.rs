@@ -6,7 +6,7 @@
 // Note: This example shows the API but won't compile standalone since it requires
 // the vault-core crate. It's provided for documentation purposes.
 
-#[cfg(feature = "vault-integration")]
+/*
 mod vault_integration {
     use vault_core::compression::{
         BlockchainCompressionAdapter,
@@ -215,6 +215,8 @@ mod vault_integration {
         data
     }
 }
+
+*/
 
 // Standalone example that demonstrates the same concepts without vault-core dependency
 fn main() -> Result<(), Box<dyn std::error::Error>> {
