@@ -10,9 +10,6 @@ use serde::{Deserialize, Serialize};
 #[cfg(feature = "zstd")]
 use std::io::{Read, Write};
 
-#[cfg(feature = "solana")]
-use solana_sdk::{pubkey::Pubkey, signature::Signature};
-
 /// Solana-optimized compression engine using Zstandard with custom dictionaries
 pub struct SolanaCompressor {
     /// Zstd compression level
@@ -232,46 +229,8 @@ impl SolanaCompressor {
         self.stats = CompressionStats::default();
     }
 
-    /// Get common Solana program IDs that appear frequently
-    #[cfg(feature = "solana")]
-    pub fn common_program_ids() -> Vec<Pubkey> {
-        vec![
-            solana_sdk::system_program::ID,              // System program
-            spl_token::ID,                                // Token program
-            spl_associated_token_account::ID,             // Associated token account
-            solana_sdk::sysvar::rent::ID,                 // Rent sysvar
-            solana_sdk::sysvar::clock::ID,                // Clock sysvar
-            // Add more common program IDs as needed
-        ]
-    }
-
-    /// Pre-populate the compressor with common Solana patterns
-    #[cfg(feature = "solana")]
-    pub fn pre_populate_common_patterns(&mut self) -> Result<(), CompressionError> {
-        // Add common program IDs
-        for program_id in Self::common_program_ids() {
-            self.add_pubkey_pattern(program_id)?;
-        }
-
-        // Add common amounts (powers of 10 in lamports)
-        for i in 0..=9 {
-            let amount = 10_u64.pow(i);
-            self.add_amount_pattern(amount)?;
-        }
-
-        Ok(())
-    }
-
-    /// Add a specific public key pattern
-    #[cfg(feature = "solana")]
-    pub fn add_pubkey_pattern(&mut self, pubkey: Pubkey) -> Result<(), CompressionError> {
-        // This would integrate with the pattern engine to add the pubkey
-        // Implementation would depend on the pattern engine's API
-        Ok(())
-    }
-
     /// Add a specific amount pattern
-    pub fn add_amount_pattern(&mut self, amount: u64) -> Result<(), CompressionError> {
+    pub fn add_amount_pattern(&mut self, _amount: u64) -> Result<(), CompressionError> {
         // This would integrate with the pattern engine to add the amount
         // Implementation would depend on the pattern engine's API
         Ok(())

@@ -4,7 +4,7 @@
 
 use crate::core::traits::{CompressionStrategy, CompressionError, CompressionMetadata, CompressionStats};
 use crate::core::pattern_engine::{PatternEngine, PatternConfig, FixedPatternConfig, CompressionBackend};
-use crate::algorithms::enhanced_ctw::{EnhancedCTW, DataCharacteristics};
+use crate::algorithms::enhanced_ctw::EnhancedCTW;
 use crate::algorithms::multi_pass::MultiPassCompressor;
 use serde::{Serialize, Deserialize};
 

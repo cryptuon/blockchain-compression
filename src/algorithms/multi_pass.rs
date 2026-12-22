@@ -386,7 +386,7 @@ mod tests {
 
     #[test]
     fn test_pipeline_operations() {
-        let mut compressor = MultiPassCompressor::new();
+        let compressor = MultiPassCompressor::new();
 
         assert_eq!(compressor.stage_count(), 0);
 
