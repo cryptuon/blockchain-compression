@@ -20,6 +20,10 @@ pub struct SolanaCompressor {
     preset: SolanaPreset,
     /// Custom dictionary for Solana patterns
     dictionary: Option<Vec<u8>>,
+    #[cfg(feature = "zstd")]
+    encoder_dictionary: zstd::dict::EncoderDictionary<'static>,
+    #[cfg(feature = "zstd")]
+    decoder_dictionary: zstd::dict::DecoderDictionary<'static>,
     /// Compression statistics
     stats: CompressionStats,
 }
@@ -108,6 +112,10 @@ impl SolanaCompressor {
         Self {
             compression_level,
             preset,
+            #[cfg(feature = "zstd")]
+            encoder_dictionary: zstd::dict::EncoderDictionary::copy(&dictionary, compression_level),
+            #[cfg(feature = "zstd")]
+            decoder_dictionary: zstd::dict::DecoderDictionary::copy(&dictionary),
             dictionary: Some(dictionary),
             stats: CompressionStats::default(),
         }
@@ -238,11 +246,14 @@ impl CompressionStrategy for SolanaCompressor {
         let _start_time = std::time::Instant::now();
 
         let compressed: Vec<u8> = match &self.dictionary {
-            Some(dict) => {
+            Some(_) => {
                 // Use custom dictionary for optimal Solana compression
                 #[cfg(feature = "zstd")]
                 {
-                    let mut encoder = zstd::stream::write::Encoder::with_dictionary(Vec::new(), self.compression_level, dict)
+                    let mut encoder = zstd::stream::write::Encoder::with_prepared_dictionary(
+                        Vec::new(),
+                        &self.encoder_dictionary,
+                    )
                     .map_err(|e| CompressionError::Internal {
                         message: format!("Failed to create zstd encoder with dictionary: {}", e),
                     })?;
@@ -303,11 +314,14 @@ impl CompressionStrategy for SolanaCompressor {
         let _start_time = std::time::Instant::now();
 
         let decompressed: Vec<u8> = match &self.dictionary {
-            Some(dict) => {
+            Some(_) => {
                 // Use custom dictionary for decompression
                 #[cfg(feature = "zstd")]
                 {
-                    let mut decoder = zstd::stream::read::Decoder::with_dictionary(data, dict)
+                    let mut decoder = zstd::stream::read::Decoder::with_prepared_dictionary(
+                        data,
+                        &self.decoder_dictionary,
+                    )
                     .map_err(|e| CompressionError::Internal {
                         message: format!("Failed to create zstd decoder with dictionary: {}", e),
                     })?;
@@ -373,6 +387,42 @@ impl CompressionStrategy for SolanaCompressor {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    #[cfg(feature = "zstd")]
+    fn solana_compressor_is_send_and_sync() {
+        fn assert_send_sync<T: Send + Sync>() {}
+        assert_send_sync::<SolanaCompressor>();
+    }
+
+    #[test]
+    #[cfg(feature = "zstd")]
+    fn prepared_dictionaries_preserve_frames_and_roundtrip() {
+        let input = b"TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA:transfer";
+        for preset in [
+            SolanaPreset::Transactions,
+            SolanaPreset::Mixed,
+            SolanaPreset::MaxCompression,
+        ] {
+            let mut compressor = SolanaCompressor::new(preset);
+            let dictionary = compressor.dictionary.as_mut().expect("built-in dictionary");
+            let mut legacy = zstd::stream::write::Encoder::with_dictionary(
+                Vec::new(),
+                compressor.compression_level,
+                dictionary,
+            )
+            .expect("legacy encoder");
+            legacy.write_all(input).expect("write input");
+            let frame = legacy.finish().expect("legacy frame");
+
+            // Both directions must use the copies prepared during construction.
+            dictionary.clear();
+            for _ in 0..2 {
+                assert_eq!(compressor.compress(input).expect("compress"), frame);
+                assert_eq!(compressor.decompress(&frame).expect("decompress"), input);
+            }
+        }
+    }
 
     #[test]
     fn test_solana_compressor_creation() {
