@@ -93,6 +93,40 @@ cargo run --release --example measure_dir --features zstd -- path/to/your/sample
 - One TSV row per file and codec: bytes, level, compressed size, ratio, compress and decompress throughput
 - A roundtrip check on every row, so the run exits non-zero if a file does not decompress to its original bytes
 
+## Archive a Yellowstone gRPC block stream
+
+Use a provider that allows unfiltered block subscriptions. Set `ENDPOINT` to
+its HTTPS gRPC URL and `X_TOKEN` to its token, then run this from the repo root.
+
+```bash
+cargo run --release --example yellowstone_archive --features yellowstone -- \
+  --endpoint "$ENDPOINT" --x-token "$X_TOKEN" --preset mixed --out blocks.bin
+```
+
+For a local validator, load the [Yellowstone Geyser plugin](https://github.com/rpcpool/yellowstone-grpc)
+with `--geyser-plugin-config /path/to/config.json`. With its gRPC listener on
+`127.0.0.1:10000`, block subscriptions enabled and authentication disabled, run
+
+```bash
+cargo run --release --example yellowstone_archive --features yellowstone -- \
+  --endpoint http://127.0.0.1:10000 --preset fast --verify-every 10 --out local.bin
+```
+
+The example requests finalized blocks with transactions, excluding account
+updates and entries. Choose `mixed` (default), `fast`, `max`, `transactions`,
+`accounts` or `instructions`. Every 100th block by default is decompressed
+and compared byte for byte before writing. Set `--verify-every 1` to check all blocks.
+
+Each TSV row reports totals for this run, the ratio of raw to compressed
+payload bytes and mean compression time in milliseconds per block.
+Each frame starts with a little-endian `u32` compressed byte count (excluded
+from totals). Read that many bytes, decompress with `SolanaCompressor` and
+decode the result as a protobuf `SubscribeUpdateBlock`.
+
+Stop with Ctrl-C. The file grows until stopped. Restarting appends the live
+stream without replay or deduplication. Check for an incomplete last frame
+after an interruption before reusing the file.
+
 ## Running All Examples
 
 ```bash
