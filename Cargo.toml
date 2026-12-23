@@ -47,6 +47,8 @@ rand = "0.9"
 criterion = "0.8"
 proptest = "1.4"
 hex = "0.4"
+base64 = "0.22"
+serde_json = { version = "1", features = ["raw_value"] }
 
 [[example]]
 name = "basic_usage"
