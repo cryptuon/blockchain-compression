@@ -45,5 +45,6 @@ jobs:
       - run: cargo check --no-default-features
       - run: cargo check --no-default-features --features lz4
       - run: cargo build --examples --features zstd
+      - run: cargo check --example yellowstone_archive --features yellowstone
       # Clippy is informational for now; making it warning-free is tracked in an issue.
       - run: cargo clippy --all-targets --all-features
