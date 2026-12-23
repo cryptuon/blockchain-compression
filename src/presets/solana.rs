@@ -14,7 +14,7 @@ use solana_sdk::{pubkey::Pubkey, signature::Signature};
 
 /// Solana-optimized compression engine using Zstandard with custom dictionaries
 pub struct SolanaCompressor {
-    /// Compression level (1-22)
+    /// Zstd compression level
     compression_level: i32,
     /// Preset configuration
     preset: SolanaPreset,
@@ -102,13 +102,66 @@ const SOLANA_DICTIONARY_PATTERNS: &[&str] = &[
 impl SolanaCompressor {
     /// Create a new Solana compressor with the specified preset
     pub fn new(preset: SolanaPreset) -> Self {
-        let compression_level = Self::preset_to_level(&preset);
-        let dictionary = Self::build_solana_dictionary();
+        Self::from_parts(preset, Some(Self::build_solana_dictionary()))
+    }
 
+    /// Use the built-in dictionary and override the preset's zstd level.
+    /// Levels outside [`zstd::compression_level_range`] return
+    /// [`CompressionError::Configuration`].
+    ///
+    /// ```
+    /// use blockchain_compression::presets::solana::{SolanaCompressor, SolanaPreset};
+    /// let compressor = SolanaCompressor::with_level(SolanaPreset::Mixed, 9)?;
+    /// assert_eq!(compressor.compression_level(), 9);
+    /// # Ok::<(), blockchain_compression::CompressionError>(())
+    /// ```
+    #[cfg(feature = "zstd")]
+    pub fn with_level(preset: SolanaPreset, level: i32) -> Result<Self, CompressionError> {
+        let range = zstd::compression_level_range();
+        if !range.contains(&level) {
+            return Err(CompressionError::Configuration {
+                message: format!("zstd level {level} is outside {range:?}"),
+            });
+        }
+        Ok(Self {
+            compression_level: level,
+            ..Self::new(preset)
+        })
+    }
+
+    /// Use the preset's level with caller-supplied zstd dictionary bytes.
+    ///
+    /// Keep the exact dictionary for decoding. Raw dictionaries have no ID and
+    /// frames lack a checksum by default, so a different dictionary can silently
+    /// produce incorrect bytes (see [#9](https://github.com/cryptuon/blockchain-compression/issues/9)).
+    ///
+    /// ```
+    /// use blockchain_compression::presets::solana::{SolanaCompressor, SolanaPreset};
+    /// let dict = b"account:owner:balance".to_vec();
+    /// let compressor = SolanaCompressor::with_dictionary(SolanaPreset::Accounts, dict);
+    /// ```
+    #[cfg(feature = "zstd")]
+    pub fn with_dictionary(preset: SolanaPreset, dict: Vec<u8>) -> Self {
+        Self::from_parts(preset, Some(dict))
+    }
+
+    /// Use plain zstd at the preset's level.
+    ///
+    /// ```
+    /// use blockchain_compression::presets::solana::{SolanaCompressor, SolanaPreset};
+    /// let compressor = SolanaCompressor::without_dictionary(SolanaPreset::Transactions);
+    /// assert_eq!(compressor.compression_level(), 3);
+    /// ```
+    #[cfg(feature = "zstd")]
+    pub fn without_dictionary(preset: SolanaPreset) -> Self {
+        Self::from_parts(preset, None)
+    }
+
+    fn from_parts(preset: SolanaPreset, dictionary: Option<Vec<u8>>) -> Self {
         Self {
-            compression_level,
+            compression_level: Self::preset_to_level(&preset),
             preset,
-            dictionary: Some(dictionary),
+            dictionary,
             stats: CompressionStats::default(),
         }
     }
@@ -302,52 +355,30 @@ impl CompressionStrategy for SolanaCompressor {
 
         let _start_time = std::time::Instant::now();
 
-        let decompressed: Vec<u8> = match &self.dictionary {
-            Some(dict) => {
-                // Use custom dictionary for decompression
-                #[cfg(feature = "zstd")]
-                {
-                    let mut decoder = zstd::stream::read::Decoder::with_dictionary(data, dict)
-                    .map_err(|e| CompressionError::Internal {
-                        message: format!("Failed to create zstd decoder with dictionary: {}", e),
-                    })?;
-
-                let mut decompressed = Vec::new();
-                decoder.read_to_end(&mut decompressed)
-                    .map_err(|e| CompressionError::Internal {
-                        message: format!("Failed to decompress with zstd: {}", e),
-                    })?;
-
-                decompressed
-                }
-                #[cfg(not(feature = "zstd"))]
-                {
-                    return Err(CompressionError::Internal {
-                        message: "zstd feature not enabled".to_string(),
-                    });
-                }
-            }
-            None => {
-                // Fallback to standard zstd decompression
-                #[cfg(feature = "zstd")]
-                {
-                    zstd::bulk::decompress(data, 1024 * 1024) // 1MB limit for safety
-                        .map_err(|e| CompressionError::Internal {
-                            message: format!("zstd decompression failed: {}", e),
-                        })?
-                }
-                #[cfg(not(feature = "zstd"))]
-                {
-                    return Err(CompressionError::Internal {
-                        message: "zstd feature not enabled".to_string(),
-                    });
-                }
-            }
-        };
-
-        // Note: Can't update stats here due to &self constraint from trait
-
-        Ok(decompressed)
+        #[cfg(feature = "zstd")]
+        {
+            // An empty dictionary selects plain zstd.
+            let dict = self.dictionary.as_deref().unwrap_or_default();
+            let mut decoder =
+                zstd::stream::read::Decoder::with_dictionary(data, dict).map_err(|e| {
+                    CompressionError::Internal {
+                        message: format!("Failed to create zstd decoder: {e}"),
+                    }
+                })?;
+            let mut decompressed = Vec::new();
+            decoder
+                .read_to_end(&mut decompressed)
+                .map_err(|e| CompressionError::Internal {
+                    message: format!("Failed to decompress with zstd: {e}"),
+                })?;
+            Ok(decompressed)
+        }
+        #[cfg(not(feature = "zstd"))]
+        {
+            Err(CompressionError::Internal {
+                message: "zstd feature not enabled".to_string(),
+            })
+        }
     }
 
     fn metadata(&self) -> CompressionMetadata {
@@ -357,7 +388,7 @@ impl CompressionStrategy for SolanaCompressor {
             version: "2.0.0".to_string(),
             domains: vec!["Solana".to_string(), "Blockchain".to_string()],
             deterministic: true,
-            memory_usage: (self.compression_level * 1024 * 1024) as usize, // Rough estimate
+            memory_usage: self.compression_level.max(1) as usize * 1024 * 1024, // Rough estimate
         }
     }
 

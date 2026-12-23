@@ -159,6 +159,10 @@ cargo run --example performance_benchmark --features zstd
 Ratios depend entirely on your data. Measure on a sample of your own workload; a reproducible cross-workload benchmark
 is tracked in [#7](https://github.com/cryptuon/blockchain-compression/issues/7).
 
+With the `zstd` feature, `SolanaCompressor::with_level(preset, level)` overrides the level and keeps the built-in dictionary.
+Use `with_dictionary(preset, bytes)` or `without_dictionary(preset)` to keep the preset level with a custom dictionary or
+plain zstd. Save the exact dictionary for decoding. Using the wrong raw dictionary can silently corrupt the output.
+
 ## Installation
 
 Enable the compression backend you need (the default feature set is `deflate` only):
