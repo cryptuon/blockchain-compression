@@ -3,7 +3,9 @@
 //! This module provides optimized compression configurations specifically designed
 //! for Solana blockchain data structures and patterns using Zstandard compression.
 
-use crate::core::traits::{CompressionStrategy, CompressionError, CompressionMetadata, CompressionStats};
+use crate::core::traits::{
+    CompressionError, CompressionMetadata, CompressionStats, CompressionStrategy,
+};
 use serde::{Deserialize, Serialize};
 
 #[cfg(feature = "zstd")]
@@ -14,7 +16,7 @@ use solana_sdk::{pubkey::Pubkey, signature::Signature};
 
 /// Solana-optimized compression engine using Zstandard with custom dictionaries
 pub struct SolanaCompressor {
-    /// Compression level (1-22)
+    /// Zstd compression level
     compression_level: i32,
     /// Preset configuration
     preset: SolanaPreset,
@@ -22,14 +24,22 @@ pub struct SolanaCompressor {
     dictionary: Option<Vec<u8>>,
     /// Compression statistics
     stats: CompressionStats,
+    /// Upper bound on decompressed output, so untrusted input cannot exhaust memory
+    max_decompressed_size: usize,
 }
+
+/// Default upper bound on decompressed output (64 MiB).
+pub const DEFAULT_MAX_DECOMPRESSED_SIZE: usize = 64 * 1024 * 1024;
 
 impl std::fmt::Debug for SolanaCompressor {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("SolanaCompressor")
             .field("compression_level", &self.compression_level)
             .field("preset", &self.preset)
-            .field("dictionary_size", &self.dictionary.as_ref().map(|d| d.len()))
+            .field(
+                "dictionary_size",
+                &self.dictionary.as_ref().map(|d| d.len()),
+            )
             .field("stats", &self.stats)
             .finish()
     }
@@ -72,45 +82,113 @@ pub enum SolanaPatternType {
 /// Common Solana program IDs and addresses for dictionary training
 const SOLANA_DICTIONARY_PATTERNS: &[&str] = &[
     // System and core programs
-    "11111111111111111111111111111112",  // System Program
-    "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA",  // Token Program
-    "ATokenGPvbdGVxr1b2hvZbsiqW5xWH25efTNsLJA8knL",  // Associated Token Program
-    "9WzDXwBbmkg8ZTbNMqUxvQRAyrZzDsGYdLVL9zYtAWWM",  // Serum DEX
-    "BPFLoaderUpgradeab1e11111111111111111111111",  // BPF Loader
+    "11111111111111111111111111111112", // System Program
+    "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA", // Token Program
+    "ATokenGPvbdGVxr1b2hvZbsiqW5xWH25efTNsLJA8knL", // Associated Token Program
+    "9WzDXwBbmkg8ZTbNMqUxvQRAyrZzDsGYdLVL9zYtAWWM", // Serum DEX
+    "BPFLoaderUpgradeab1e11111111111111111111111", // BPF Loader
     "Config1111111111111111111111111111111111111", // Config Program
-    "Vote111111111111111111111111111111111111111",  // Vote Program
-    "Stake11111111111111111111111111111111111111",  // Stake Program
-
+    "Vote111111111111111111111111111111111111111", // Vote Program
+    "Stake11111111111111111111111111111111111111", // Stake Program
     // Common instruction patterns
-    "00000000",  // Transfer instruction
-    "01000000",  // Initialize account
-    "02000000",  // Close account
-    "03000000",  // Approve
-
+    "00000000", // Transfer instruction
+    "01000000", // Initialize account
+    "02000000", // Close account
+    "03000000", // Approve
     // Common amounts (as bytes)
-    "00e1f50500000000",  // 1 SOL in lamports
-    "00ca9a3b00000000",  // 0.1 SOL in lamports
-    "0010270000000000",  // 0.01 SOL in lamports
-    "00e40b5402000000",  // 10 SOL in lamports
-
+    "00e1f50500000000", // 1 SOL in lamports
+    "00ca9a3b00000000", // 0.1 SOL in lamports
+    "0010270000000000", // 0.01 SOL in lamports
+    "00e40b5402000000", // 10 SOL in lamports
     // Common transaction structure markers
-    "0100",  // Single signature
-    "0200",  // Two signatures
-    "0300",  // Three signatures
+    "0100", // Single signature
+    "0200", // Two signatures
+    "0300", // Three signatures
 ];
 
 impl SolanaCompressor {
     /// Create a new Solana compressor with the specified preset
     pub fn new(preset: SolanaPreset) -> Self {
-        let compression_level = Self::preset_to_level(&preset);
-        let dictionary = Self::build_solana_dictionary();
+        Self::from_parts(preset, Some(Self::build_solana_dictionary()))
+    }
 
-        Self {
-            compression_level,
-            preset,
-            dictionary: Some(dictionary),
-            stats: CompressionStats::default(),
+    /// Use the built-in dictionary and override the preset's zstd level.
+    /// Levels outside [`zstd::compression_level_range`] return
+    /// [`CompressionError::Configuration`].
+    ///
+    /// ```
+    /// use blockchain_compression::presets::solana::{SolanaCompressor, SolanaPreset};
+    /// let compressor = SolanaCompressor::with_level(SolanaPreset::Mixed, 9)?;
+    /// assert_eq!(compressor.compression_level(), 9);
+    /// # Ok::<(), blockchain_compression::CompressionError>(())
+    /// ```
+    #[cfg(feature = "zstd")]
+    pub fn with_level(preset: SolanaPreset, level: i32) -> Result<Self, CompressionError> {
+        let range = zstd::compression_level_range();
+        if !range.contains(&level) {
+            return Err(CompressionError::Configuration {
+                message: format!("zstd level {level} is outside {range:?}"),
+            });
         }
+        Ok(Self {
+            compression_level: level,
+            ..Self::new(preset)
+        })
+    }
+
+    /// Use the preset's level with caller-supplied zstd dictionary bytes.
+    ///
+    /// Keep the exact dictionary for decoding. Raw dictionaries have no ID and
+    /// frames lack a checksum by default, so a different dictionary can silently
+    /// produce incorrect bytes (see [#9](https://github.com/cryptuon/blockchain-compression/issues/9)).
+    ///
+    /// ```
+    /// use blockchain_compression::presets::solana::{SolanaCompressor, SolanaPreset};
+    /// let dict = b"account:owner:balance".to_vec();
+    /// let compressor = SolanaCompressor::with_dictionary(SolanaPreset::Accounts, dict);
+    /// ```
+    #[cfg(feature = "zstd")]
+    pub fn with_dictionary(preset: SolanaPreset, dict: Vec<u8>) -> Self {
+        Self::from_parts(preset, Some(dict))
+    }
+
+    /// Use plain zstd at the preset's level.
+    ///
+    /// ```
+    /// use blockchain_compression::presets::solana::{SolanaCompressor, SolanaPreset};
+    /// let compressor = SolanaCompressor::without_dictionary(SolanaPreset::Transactions);
+    /// assert_eq!(compressor.compression_level(), 3);
+    /// ```
+    #[cfg(feature = "zstd")]
+    pub fn without_dictionary(preset: SolanaPreset) -> Self {
+        Self::from_parts(preset, None)
+    }
+
+    fn from_parts(preset: SolanaPreset, dictionary: Option<Vec<u8>>) -> Self {
+        Self {
+            compression_level: Self::preset_to_level(&preset),
+            preset,
+            dictionary,
+            stats: CompressionStats::default(),
+            max_decompressed_size: DEFAULT_MAX_DECOMPRESSED_SIZE,
+        }
+    }
+
+    /// Set the largest output `decompress` will produce; larger outputs return an error.
+    ///
+    /// ```
+    /// use blockchain_compression::presets::solana::{SolanaCompressor, SolanaPreset};
+    /// let compressor = SolanaCompressor::new(SolanaPreset::Mixed).with_max_decompressed_size(8 << 20);
+    /// assert_eq!(compressor.max_decompressed_size(), 8 << 20);
+    /// ```
+    pub fn with_max_decompressed_size(mut self, limit: usize) -> Self {
+        self.max_decompressed_size = limit;
+        self
+    }
+
+    /// Largest output `decompress` will produce
+    pub fn max_decompressed_size(&self) -> usize {
+        self.max_decompressed_size
     }
 
     /// Zstd compression level this compressor was built with
@@ -121,12 +199,12 @@ impl SolanaCompressor {
     /// Convert preset to compression level
     fn preset_to_level(preset: &SolanaPreset) -> i32 {
         match preset {
-            SolanaPreset::FastCompression => 3,     // Fast compression
-            SolanaPreset::Transactions => 3,        // Fast for real-time processing
-            SolanaPreset::Instructions => 6,        // Balanced
-            SolanaPreset::Accounts => 6,            // Balanced
-            SolanaPreset::Mixed => 6,               // Balanced for general use
-            SolanaPreset::MaxCompression => 19,     // Maximum compression
+            SolanaPreset::FastCompression => 3, // Fast compression
+            SolanaPreset::Transactions => 3,    // Fast for real-time processing
+            SolanaPreset::Instructions => 6,    // Balanced
+            SolanaPreset::Accounts => 6,        // Balanced
+            SolanaPreset::Mixed => 6,           // Balanced for general use
+            SolanaPreset::MaxCompression => 19, // Maximum compression
         }
     }
 
@@ -141,7 +219,8 @@ impl SolanaCompressor {
         }
 
         // Add some common Base58 character sequences
-        dictionary_data.extend_from_slice(b"123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz");
+        dictionary_data
+            .extend_from_slice(b"123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz");
 
         dictionary_data
     }
@@ -155,12 +234,12 @@ impl SolanaCompressor {
     #[cfg(feature = "solana")]
     pub fn common_program_ids() -> Vec<Pubkey> {
         vec![
-            solana_sdk::system_program::ID,              // System program
-            spl_token::ID,                                // Token program
-            spl_associated_token_account::ID,             // Associated token account
-            solana_sdk::sysvar::rent::ID,                 // Rent sysvar
-            solana_sdk::sysvar::clock::ID,                // Clock sysvar
-            // Add more common program IDs as needed
+            solana_sdk::system_program::ID,   // System program
+            spl_token::ID,                    // Token program
+            spl_associated_token_account::ID, // Associated token account
+            solana_sdk::sysvar::rent::ID,     // Rent sysvar
+            solana_sdk::sysvar::clock::ID,    // Clock sysvar
+                                              // Add more common program IDs as needed
         ]
     }
 
@@ -242,18 +321,22 @@ impl CompressionStrategy for SolanaCompressor {
                 // Use custom dictionary for optimal Solana compression
                 #[cfg(feature = "zstd")]
                 {
-                    let mut encoder = zstd::stream::write::Encoder::with_dictionary(Vec::new(), self.compression_level, dict)
+                    let mut encoder = zstd::stream::write::Encoder::with_dictionary(
+                        Vec::new(),
+                        self.compression_level,
+                        dict,
+                    )
                     .map_err(|e| CompressionError::Internal {
                         message: format!("Failed to create zstd encoder with dictionary: {}", e),
                     })?;
 
-                encoder.write_all(data)
-                    .map_err(|e| CompressionError::Internal {
-                        message: format!("Failed to write data to zstd encoder: {}", e),
-                    })?;
+                    encoder
+                        .write_all(data)
+                        .map_err(|e| CompressionError::Internal {
+                            message: format!("Failed to write data to zstd encoder: {}", e),
+                        })?;
 
-                encoder.finish()
-                    .map_err(|e| CompressionError::Internal {
+                    encoder.finish().map_err(|e| CompressionError::Internal {
                         message: format!("Failed to finish zstd compression: {}", e),
                     })?
                 }
@@ -268,10 +351,11 @@ impl CompressionStrategy for SolanaCompressor {
                 // Fallback to standard zstd compression
                 #[cfg(feature = "zstd")]
                 {
-                    zstd::bulk::compress(data, self.compression_level)
-                        .map_err(|e| CompressionError::Internal {
+                    zstd::bulk::compress(data, self.compression_level).map_err(|e| {
+                        CompressionError::Internal {
                             message: format!("zstd compression failed: {}", e),
-                        })?
+                        }
+                    })?
                 }
                 #[cfg(not(feature = "zstd"))]
                 {
@@ -302,62 +386,48 @@ impl CompressionStrategy for SolanaCompressor {
 
         let _start_time = std::time::Instant::now();
 
-        let decompressed: Vec<u8> = match &self.dictionary {
-            Some(dict) => {
-                // Use custom dictionary for decompression
-                #[cfg(feature = "zstd")]
-                {
-                    let mut decoder = zstd::stream::read::Decoder::with_dictionary(data, dict)
-                    .map_err(|e| CompressionError::Internal {
-                        message: format!("Failed to create zstd decoder with dictionary: {}", e),
-                    })?;
-
-                let mut decompressed = Vec::new();
-                decoder.read_to_end(&mut decompressed)
-                    .map_err(|e| CompressionError::Internal {
-                        message: format!("Failed to decompress with zstd: {}", e),
-                    })?;
-
-                decompressed
-                }
-                #[cfg(not(feature = "zstd"))]
-                {
-                    return Err(CompressionError::Internal {
-                        message: "zstd feature not enabled".to_string(),
-                    });
-                }
+        #[cfg(feature = "zstd")]
+        {
+            // An empty dictionary selects plain zstd.
+            let dict = self.dictionary.as_deref().unwrap_or_default();
+            let mut decoder =
+                zstd::stream::read::Decoder::with_dictionary(data, dict).map_err(|e| {
+                    CompressionError::Internal {
+                        message: format!("Failed to create zstd decoder: {e}"),
+                    }
+                })?;
+            let limit = self.max_decompressed_size;
+            let mut decompressed = Vec::new();
+            decoder
+                .take(limit as u64 + 1)
+                .read_to_end(&mut decompressed)
+                .map_err(|e| CompressionError::Internal {
+                    message: format!("Failed to decompress with zstd: {e}"),
+                })?;
+            if decompressed.len() > limit {
+                return Err(CompressionError::Internal {
+                    message: format!("decompressed output exceeds the {limit}-byte limit"),
+                });
             }
-            None => {
-                // Fallback to standard zstd decompression
-                #[cfg(feature = "zstd")]
-                {
-                    zstd::bulk::decompress(data, 1024 * 1024) // 1MB limit for safety
-                        .map_err(|e| CompressionError::Internal {
-                            message: format!("zstd decompression failed: {}", e),
-                        })?
-                }
-                #[cfg(not(feature = "zstd"))]
-                {
-                    return Err(CompressionError::Internal {
-                        message: "zstd feature not enabled".to_string(),
-                    });
-                }
-            }
-        };
-
-        // Note: Can't update stats here due to &self constraint from trait
-
-        Ok(decompressed)
+            Ok(decompressed)
+        }
+        #[cfg(not(feature = "zstd"))]
+        {
+            Err(CompressionError::Internal {
+                message: "zstd feature not enabled".to_string(),
+            })
+        }
     }
 
     fn metadata(&self) -> CompressionMetadata {
         CompressionMetadata {
             name: "Solana Zstd Compressor".to_string(),
-            description: "Solana-optimized compression using Zstandard with custom dictionaries".to_string(),
+            description: "Solana-optimized compression using Zstandard with custom dictionaries"
+                .to_string(),
             version: "2.0.0".to_string(),
             domains: vec!["Solana".to_string(), "Blockchain".to_string()],
             deterministic: true,
-            memory_usage: (self.compression_level * 1024 * 1024) as usize, // Rough estimate
+            memory_usage: self.compression_level.max(1) as usize * 1024 * 1024, // Rough estimate
         }
     }
 
@@ -399,25 +469,36 @@ mod tests {
         // Add common Solana program IDs (from dictionary)
         for _ in 0..20 {
             test_data.extend_from_slice("TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA".as_bytes()); // Token Program
-            test_data.extend_from_slice("11111111111111111111111111111112".as_bytes()); // System Program
+            test_data.extend_from_slice("11111111111111111111111111111112".as_bytes());
+            // System Program
         }
 
         println!("Original size: {} bytes", test_data.len());
 
-        let compressed = compressor.compress(&test_data).expect("Compression should work");
+        let compressed = compressor
+            .compress(&test_data)
+            .expect("Compression should work");
         println!("Compressed size: {} bytes", compressed.len());
 
         // Decompress using the trait method
-        let decompressed = (&compressor as &dyn CompressionStrategy<Error = _>).decompress(&compressed)
+        let decompressed = (&compressor as &dyn CompressionStrategy<Error = _>)
+            .decompress(&compressed)
             .expect("Decompression should work");
 
         // Verify perfect data integrity
-        assert_eq!(test_data, decompressed, "zstd must provide perfect data integrity");
+        assert_eq!(
+            test_data, decompressed,
+            "zstd must provide perfect data integrity"
+        );
 
         // Should achieve excellent compression on repetitive Solana patterns
         let ratio = test_data.len() as f64 / compressed.len() as f64;
         println!("Compression ratio: {:.2}:1", ratio);
-        assert!(ratio > 10.0, "Should achieve excellent compression on Solana patterns, got {:.2}:1", ratio);
+        assert!(
+            ratio > 10.0,
+            "Should achieve excellent compression on Solana patterns, got {:.2}:1",
+            ratio
+        );
 
         // Verify stats
         let stats = compressor.stats();

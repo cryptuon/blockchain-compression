@@ -2,7 +2,9 @@
 //!
 //! A high-performance implementation optimized for blockchain data structures.
 
-use crate::core::traits::{CompressionStrategy, CompressionError, CompressionMetadata, CompressionStats};
+use crate::core::traits::{
+    CompressionError, CompressionMetadata, CompressionStats, CompressionStrategy,
+};
 use std::collections::HashMap;
 
 /// Enhanced Context Tree Weighting implementation optimized for blockchain data
@@ -129,7 +131,9 @@ impl EnhancedCTW {
     }
 
     fn calculate_entropy(&self, data: &[u8]) -> f32 {
-        if data.is_empty() { return 0.0; }
+        if data.is_empty() {
+            return 0.0;
+        }
 
         let mut counts = [0u32; 256];
         for &byte in data {
@@ -150,34 +154,38 @@ impl EnhancedCTW {
     }
 
     fn calculate_pattern_density(&self, data: &[u8]) -> f32 {
-        if data.len() < 64 { return 0.0; }
+        if data.len() < 64 {
+            return 0.0;
+        }
 
         let mut unique_64_patterns = std::collections::HashSet::new();
         let mut unique_32_patterns = std::collections::HashSet::new();
 
         for i in 0..data.len().saturating_sub(64) {
-            unique_64_patterns.insert(&data[i..i+64]);
+            unique_64_patterns.insert(&data[i..i + 64]);
         }
 
         for i in 0..data.len().saturating_sub(32) {
-            unique_32_patterns.insert(&data[i..i+32]);
+            unique_32_patterns.insert(&data[i..i + 32]);
         }
 
-        let pattern_ratio = (unique_64_patterns.len() + unique_32_patterns.len()) as f32 /
-                           (data.len() as f32 / 32.0);
+        let pattern_ratio = (unique_64_patterns.len() + unique_32_patterns.len()) as f32
+            / (data.len() as f32 / 32.0);
 
         1.0 - pattern_ratio.min(1.0)
     }
 
     fn calculate_repetition_factor(&self, data: &[u8]) -> f32 {
-        if data.len() < 128 { return 0.0; }
+        if data.len() < 128 {
+            return 0.0;
+        }
 
         let mut repetitions = 0;
         let pattern_sizes = [32, 64];
 
         for &size in &pattern_sizes {
             for i in 0..data.len().saturating_sub(size * 2) {
-                if data[i..i+size] == data[i+size..i+size*2] {
+                if data[i..i + size] == data[i + size..i + size * 2] {
                     repetitions += 1;
                 }
             }
@@ -192,7 +200,7 @@ impl EnhancedCTW {
         // Look for signature patterns (64 bytes with non-zero data)
         let mut signature_like = 0;
         for i in (0..data.len().saturating_sub(64)).step_by(64) {
-            if data[i..i+64].iter().any(|&b| b != 0) {
+            if data[i..i + 64].iter().any(|&b| b != 0) {
                 signature_like += 1;
             }
         }
@@ -200,7 +208,7 @@ impl EnhancedCTW {
         // Look for account patterns (32 bytes with non-zero data)
         let mut account_like = 0;
         for i in (0..data.len().saturating_sub(32)).step_by(32) {
-            if data[i..i+32].iter().any(|&b| b != 0) {
+            if data[i..i + 32].iter().any(|&b| b != 0) {
                 account_like += 1;
             }
         }
@@ -220,7 +228,7 @@ impl CompressionStrategy for EnhancedCTW {
 
         #[cfg(feature = "deflate")]
         {
-            use flate2::{Compression, write::DeflateEncoder};
+            use flate2::{write::DeflateEncoder, Compression};
             use std::io::Write;
 
             let mut encoder = DeflateEncoder::new(Vec::new(), Compression::best());
@@ -228,7 +236,8 @@ impl CompressionStrategy for EnhancedCTW {
             let compressed = encoder.finish()?;
 
             let compression_time = start_time.elapsed().as_nanos() as u64;
-            self.stats.record_compression(data.len(), compressed.len(), compression_time);
+            self.stats
+                .record_compression(data.len(), compressed.len(), compression_time);
 
             Ok(compressed)
         }
@@ -236,7 +245,7 @@ impl CompressionStrategy for EnhancedCTW {
         #[cfg(not(feature = "deflate"))]
         {
             Err(CompressionError::Configuration {
-                message: "DEFLATE backend not available. Enable 'deflate' feature.".to_string()
+                message: "DEFLATE backend not available. Enable 'deflate' feature.".to_string(),
             })
         }
     }
@@ -263,7 +272,7 @@ impl CompressionStrategy for EnhancedCTW {
         #[cfg(not(feature = "deflate"))]
         {
             Err(CompressionError::Configuration {
-                message: "DEFLATE backend not available. Enable 'deflate' feature.".to_string()
+                message: "DEFLATE backend not available. Enable 'deflate' feature.".to_string(),
             })
         }
     }
@@ -272,10 +281,11 @@ impl CompressionStrategy for EnhancedCTW {
         CompressionMetadata {
             name: "Enhanced CTW".to_string(),
             version: "1.0.0".to_string(),
-            description: "Enhanced Context Tree Weighting optimized for blockchain data".to_string(),
+            description: "Enhanced Context Tree Weighting optimized for blockchain data"
+                .to_string(),
             deterministic: true,
-            memory_usage: std::mem::size_of::<Self>() +
-                         self.context_trees.len() * std::mem::size_of::<ContextTree>(),
+            memory_usage: std::mem::size_of::<Self>()
+                + self.context_trees.len() * std::mem::size_of::<ContextTree>(),
             domains: vec!["blockchain".to_string(), "solana".to_string()],
         }
     }

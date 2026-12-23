@@ -6,8 +6,8 @@
 //! - Memory usage analysis
 //! - Compression ratio vs speed trade-offs
 
-use blockchain_compression::presets::solana::{SolanaCompressor, SolanaPreset};
 use blockchain_compression::core::traits::CompressionStrategy;
+use blockchain_compression::presets::solana::{SolanaCompressor, SolanaPreset};
 use std::time::Instant;
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
@@ -36,9 +36,14 @@ fn throughput_benchmark() -> Result<(), Box<dyn std::error::Error>> {
         ("Max Compression", SolanaPreset::MaxCompression),
     ];
 
-    println!("{:15} | {:>8} | {:>12} | {:>12} | {:>8}",
-             "Preset", "Ratio", "Compress", "Decompress", "Size");
-    println!("{:-<15}-|-{:-<8}-|-{:-<12}-|-{:-<12}-|-{:-<8}", "", "", "", "", "");
+    println!(
+        "{:15} | {:>8} | {:>12} | {:>12} | {:>8}",
+        "Preset", "Ratio", "Compress", "Decompress", "Size"
+    );
+    println!(
+        "{:-<15}-|-{:-<8}-|-{:-<12}-|-{:-<12}-|-{:-<8}",
+        "", "", "", "", ""
+    );
 
     for (name, preset) in presets {
         let mut compressor = SolanaCompressor::new(preset);
@@ -57,11 +62,19 @@ fn throughput_benchmark() -> Result<(), Box<dyn std::error::Error>> {
         assert_eq!(test_data, decompressed);
 
         let ratio = test_data.len() as f64 / compressed.len() as f64;
-        let compress_throughput = test_data.len() as f64 / compress_time.as_secs_f64() / (1024.0 * 1024.0); // MiB/s
-        let decompress_throughput = test_data.len() as f64 / decompress_time.as_secs_f64() / (1024.0 * 1024.0); // MiB/s
+        let compress_throughput =
+            test_data.len() as f64 / compress_time.as_secs_f64() / (1024.0 * 1024.0); // MiB/s
+        let decompress_throughput =
+            test_data.len() as f64 / decompress_time.as_secs_f64() / (1024.0 * 1024.0); // MiB/s
 
-        println!("{:15} | {:>6.1}:1 | {:>9.1} MiB/s | {:>9.1} MiB/s | {:>6} B",
-                 name, ratio, compress_throughput, decompress_throughput, compressed.len());
+        println!(
+            "{:15} | {:>6.1}:1 | {:>9.1} MiB/s | {:>9.1} MiB/s | {:>6} B",
+            name,
+            ratio,
+            compress_throughput,
+            decompress_throughput,
+            compressed.len()
+        );
     }
     println!();
 
@@ -75,7 +88,10 @@ fn size_scaling_benchmark() -> Result<(), Box<dyn std::error::Error>> {
     let sizes = vec![1_000, 10_000, 100_000, 1_000_000]; // 1KB to 1MB
     let preset = SolanaPreset::Transactions;
 
-    println!("{:>10} | {:>8} | {:>12} | {:>10}", "Input Size", "Ratio", "Throughput", "Output");
+    println!(
+        "{:>10} | {:>8} | {:>12} | {:>10}",
+        "Input Size", "Ratio", "Throughput", "Output"
+    );
     println!("{:->10}-|-{:->8}-|-{:->12}-|-{:->10}", "", "", "", "");
 
     for size in sizes {
@@ -92,8 +108,13 @@ fn size_scaling_benchmark() -> Result<(), Box<dyn std::error::Error>> {
         let ratio = test_data.len() as f64 / compressed.len() as f64;
         let throughput = test_data.len() as f64 / duration.as_secs_f64() / (1024.0 * 1024.0); // MiB/s
 
-        println!("{:>8} B | {:>6.1}:1 | {:>9.1} MiB/s | {:>8} B",
-                 size, ratio, throughput, compressed.len());
+        println!(
+            "{:>8} B | {:>6.1}:1 | {:>9.1} MiB/s | {:>8} B",
+            size,
+            ratio,
+            throughput,
+            compressed.len()
+        );
     }
     println!();
 
@@ -111,7 +132,10 @@ fn real_world_data_benchmark() -> Result<(), Box<dyn std::error::Error>> {
         ("Random Data (worst case)", create_random_data(10_000)),
     ];
 
-    println!("{:20} | {:>8} | {:>10} | {:>8}", "Data Type", "Ratio", "Input", "Output");
+    println!(
+        "{:20} | {:>8} | {:>10} | {:>8}",
+        "Data Type", "Ratio", "Input", "Output"
+    );
     println!("{:-<20}-|-{:-<8}-|-{:-<10}-|-{:-<8}", "", "", "", "");
 
     for (name, test_data) in test_cases {
@@ -123,8 +147,13 @@ fn real_world_data_benchmark() -> Result<(), Box<dyn std::error::Error>> {
 
         let ratio = test_data.len() as f64 / compressed.len() as f64;
 
-        println!("{:20} | {:>6.1}:1 | {:>8} B | {:>6} B",
-                 name, ratio, test_data.len(), compressed.len());
+        println!(
+            "{:20} | {:>6.1}:1 | {:>8} B | {:>6} B",
+            name,
+            ratio,
+            test_data.len(),
+            compressed.len()
+        );
     }
     println!();
 

@@ -6,8 +6,8 @@
 //! - Verifying data integrity
 //! - Measuring compression ratios
 
-use blockchain_compression::presets::solana::{SolanaCompressor, SolanaPreset};
 use blockchain_compression::core::traits::CompressionStrategy;
+use blockchain_compression::presets::solana::{SolanaCompressor, SolanaPreset};
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     println!("🚀 Blockchain Compression Library - Basic Usage Example");
@@ -61,7 +61,8 @@ fn compare_presets_example() -> Result<(), Box<dyn std::error::Error>> {
     println!("🔍 Example 2: Comparing Different Presets");
     println!("------------------------------------------");
 
-    let test_data = b"Sample blockchain data with repetitive patterns and common structures".repeat(50);
+    let test_data =
+        b"Sample blockchain data with repetitive patterns and common structures".repeat(50);
 
     let presets = vec![
         ("Fast Compression", SolanaPreset::FastCompression),
@@ -82,7 +83,12 @@ fn compare_presets_example() -> Result<(), Box<dyn std::error::Error>> {
         assert_eq!(test_data.as_slice(), decompressed.as_slice());
 
         let ratio = test_data.len() as f64 / compressed.len() as f64;
-        println!("{:15}: {:4} bytes ({:5.2}:1)", name, compressed.len(), ratio);
+        println!(
+            "{:15}: {:4} bytes ({:5.2}:1)",
+            name,
+            compressed.len(),
+            ratio
+        );
     }
     println!();
 
@@ -102,13 +108,14 @@ fn solana_patterns_example() -> Result<(), Box<dyn std::error::Error>> {
     for _ in 0..10 {
         solana_data.extend_from_slice("TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA".as_bytes()); // Token Program
         solana_data.extend_from_slice("11111111111111111111111111111112".as_bytes()); // System Program
-        solana_data.extend_from_slice("ATokenGPvbdGVxr1b2hvZbsiqW5xWH25efTNsLJA8knL".as_bytes()); // Associated Token
+        solana_data.extend_from_slice("ATokenGPvbdGVxr1b2hvZbsiqW5xWH25efTNsLJA8knL".as_bytes());
+        // Associated Token
     }
 
     // Common transaction amounts (8-byte little-endian)
     for _ in 0..5 {
         solana_data.extend_from_slice(&1_000_000_000u64.to_le_bytes()); // 1 SOL
-        solana_data.extend_from_slice(&100_000_000u64.to_le_bytes());   // 0.1 SOL
+        solana_data.extend_from_slice(&100_000_000u64.to_le_bytes()); // 0.1 SOL
     }
 
     // Common instruction patterns
