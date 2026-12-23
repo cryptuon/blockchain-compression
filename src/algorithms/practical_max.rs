@@ -276,12 +276,13 @@ impl PracticalMaxCompression {
     }
 
     fn serialize_package(&self, package: &CompressedPackage) -> Result<Vec<u8>, CompressionError> {
-        bincode::serialize(package)
+        bincode::serde::encode_to_vec(package, bincode::config::legacy())
             .map_err(|e| CompressionError::Serialization(e.to_string()))
     }
 
     fn deserialize_package(&self, data: &[u8]) -> Result<CompressedPackage, CompressionError> {
-        bincode::deserialize(data)
+        bincode::serde::decode_from_slice(data, bincode::config::legacy())
+            .map(|(package, _)| package)
             .map_err(|e| CompressionError::Serialization(e.to_string()))
     }
 
@@ -359,6 +360,33 @@ impl Default for PracticalMaxCompression {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn package_matches_bincode_1_format() -> Result<(), CompressionError> {
+        let compressor = PracticalMaxCompression::new();
+        // Version 3, no patterns, two payload bytes, then five metadata fields.
+        let legacy = hex::decode(concat!(
+            "0300",
+            "0200000000000000",
+            "aabb",
+            "0001000000000000",
+            "0200000000000000",
+            "0300000000000000",
+            "0100000000000000",
+            "0000000000000000",
+        ))
+        .expect("valid legacy package");
+        let package = compressor.deserialize_package(&legacy)?;
+        assert_eq!(package.version, 3);
+        assert_eq!(package.compressed_data, [0xaa, 0xbb]);
+        assert_eq!(package.metadata.original_size, 256);
+        assert_eq!(compressor.serialize_package(&package)?, legacy);
+        assert!(matches!(
+            compressor.deserialize_package(&legacy[..legacy.len() - 1]),
+            Err(CompressionError::Serialization(_))
+        ));
+        Ok(())
+    }
 
     #[test]
     #[cfg(feature = "deflate")]

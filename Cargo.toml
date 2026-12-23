@@ -26,7 +26,8 @@ zstd = ["dep:zstd"]
 serde = { version = "1.0", features = ["derive"] }
 thiserror = "2.0"
 log = "0.4"
-bincode = "3.0"
+# 3.0.0 contains only a compile_error!
+bincode = { version = "2.0.1", default-features = false, features = ["std", "serde"] }
 
 # Compression backends
 flate2 = { version = "1.0", optional = true }

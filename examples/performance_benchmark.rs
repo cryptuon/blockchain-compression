@@ -207,5 +207,5 @@ fn create_random_data(size: usize) -> Vec<u8> {
     // compressed at more than 30:1, which is not a worst case.
     use rand::{Rng, SeedableRng};
     let mut rng = rand::rngs::StdRng::seed_from_u64(42);
-    (0..size).map(|_| rng.gen::<u8>()).collect()
+    (0..size).map(|_| rng.random::<u8>()).collect()
 }
