@@ -3,7 +3,10 @@
 //! This module provides a configurable pattern-based compression system that can
 //! be adapted for different blockchain data types and structures.
 
-use super::traits::{CompressionError, CompressionMetadata, CompressionStats, PatternCompressionStrategy, PatternInfo};
+use super::traits::{
+    CompressionError, CompressionMetadata, CompressionStats, PatternCompressionStrategy,
+    PatternInfo,
+};
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use std::time::Instant;
@@ -107,7 +110,10 @@ pub enum VariablePatternDetection {
     /// Repeated sequences
     Repetition { min_repeats: usize },
     /// Common prefixes/suffixes
-    Affix { prefix_len: usize, suffix_len: usize },
+    Affix {
+        prefix_len: usize,
+        suffix_len: usize,
+    },
     /// Custom detection function (not serializable)
     Custom,
 }
@@ -179,7 +185,11 @@ impl PatternEngine {
 
         // Record statistics
         let elapsed = start_time.elapsed();
-        self.stats.record_compression(data.len(), final_compressed.len(), elapsed.as_nanos() as u64);
+        self.stats.record_compression(
+            data.len(),
+            final_compressed.len(),
+            elapsed.as_nanos() as u64,
+        );
 
         Ok(final_compressed)
     }
@@ -234,7 +244,11 @@ impl PatternEngine {
                         break;
                     } else if self.should_create_pattern(&config.name, slice) {
                         // Create new pattern
-                        let pattern_id = self.create_pattern(config.name.clone(), slice.to_vec(), config.marker)?;
+                        let pattern_id = self.create_pattern(
+                            config.name.clone(),
+                            slice.to_vec(),
+                            config.marker,
+                        )?;
                         result.push(config.marker);
                         result.push(pattern_id as u8);
                         self.record_pattern_usage(&pattern_id.to_string(), config.size);
@@ -281,7 +295,9 @@ impl PatternEngine {
                         continue;
                     } else {
                         // Pattern not found - try to reconstruct it deterministically
-                        if let Some(reconstructed) = self.reconstruct_deterministic_pattern(&config, pattern_id) {
+                        if let Some(reconstructed) =
+                            self.reconstruct_deterministic_pattern(&config, pattern_id)
+                        {
                             result.extend_from_slice(&reconstructed);
                             pos += 2;
                             continue;
@@ -314,7 +330,8 @@ impl PatternEngine {
                 #[cfg(not(feature = "deflate"))]
                 {
                     Err(CompressionError::Configuration {
-                        message: "DEFLATE backend not available, enable 'deflate' feature".to_string(),
+                        message: "DEFLATE backend not available, enable 'deflate' feature"
+                            .to_string(),
                     })
                 }
             }
@@ -360,13 +377,16 @@ impl PatternEngine {
 
                     let mut decoder = DeflateDecoder::new(data);
                     let mut decompressed = Vec::new();
-                    decoder.read_to_end(&mut decompressed).map_err(CompressionError::Io)?;
+                    decoder
+                        .read_to_end(&mut decompressed)
+                        .map_err(CompressionError::Io)?;
                     Ok(decompressed)
                 }
                 #[cfg(not(feature = "deflate"))]
                 {
                     Err(CompressionError::Configuration {
-                        message: "DEFLATE backend not available, enable 'deflate' feature".to_string(),
+                        message: "DEFLATE backend not available, enable 'deflate' feature"
+                            .to_string(),
                     })
                 }
             }
@@ -388,8 +408,10 @@ impl PatternEngine {
             CompressionBackend::Zstd { .. } => {
                 #[cfg(feature = "zstd")]
                 {
-                    zstd::bulk::decompress(data, 1024 * 1024).map_err(|e| CompressionError::Internal {
-                        message: format!("Zstd decompression failed: {}", e),
+                    zstd::bulk::decompress(data, 1024 * 1024).map_err(|e| {
+                        CompressionError::Internal {
+                            message: format!("Zstd decompression failed: {}", e),
+                        }
                     })
                 }
                 #[cfg(not(feature = "zstd"))]
@@ -414,10 +436,19 @@ impl PatternEngine {
     /// Check if we should create a new pattern for the given data
     fn should_create_pattern(&self, pattern_type: &str, data: &[u8]) -> bool {
         // Count existing patterns of this type
-        let type_count = self.patterns.values().filter(|p| p.pattern_type == pattern_type).count();
+        let type_count = self
+            .patterns
+            .values()
+            .filter(|p| p.pattern_type == pattern_type)
+            .count();
 
         // Find the configuration for this pattern type
-        if let Some(config) = self.config.fixed_patterns.iter().find(|c| c.name == pattern_type) {
+        if let Some(config) = self
+            .config
+            .fixed_patterns
+            .iter()
+            .find(|c| c.name == pattern_type)
+        {
             type_count < config.max_count && (!config.skip_zeros || !data.iter().all(|&b| b == 0))
         } else {
             false
@@ -425,11 +456,20 @@ impl PatternEngine {
     }
 
     /// Create a new pattern with deterministic ID based on content
-    fn create_pattern(&mut self, pattern_type: String, data: Vec<u8>, marker: u8) -> Result<u64, CompressionError> {
+    fn create_pattern(
+        &mut self,
+        pattern_type: String,
+        data: Vec<u8>,
+        marker: u8,
+    ) -> Result<u64, CompressionError> {
         // Use a simple hash of the data for deterministic ID
         let pattern_id = self.hash_data(&data) % 250; // Keep it small to fit in u8
-        log::debug!("Creating pattern: size={}, id={}, first_bytes={:02X?}",
-                   data.len(), pattern_id, &data[0..data.len().min(10)]);
+        log::debug!(
+            "Creating pattern: size={}, id={}, first_bytes={:02X?}",
+            data.len(),
+            pattern_id,
+            &data[0..data.len().min(10)]
+        );
 
         let pattern = Pattern {
             id: pattern_id.to_string(),
@@ -444,12 +484,15 @@ impl PatternEngine {
         };
 
         self.patterns.insert(pattern_id.to_string(), pattern);
-        self.usage_stats.insert(pattern_id.to_string(), PatternUsage {
-            count: 0,
-            bytes_saved: 0,
-            last_used: 0,
-            avg_benefit: 0.0,
-        });
+        self.usage_stats.insert(
+            pattern_id.to_string(),
+            PatternUsage {
+                count: 0,
+                bytes_saved: 0,
+                last_used: 0,
+                avg_benefit: 0.0,
+            },
+        );
 
         Ok(pattern_id)
     }
@@ -490,15 +533,22 @@ impl PatternEngine {
         let mut info = HashMap::new();
 
         for (pattern_id, pattern) in &self.patterns {
-            let usage = self.usage_stats.get(pattern_id).cloned().unwrap_or_default();
+            let usage = self
+                .usage_stats
+                .get(pattern_id)
+                .cloned()
+                .unwrap_or_default();
 
-            info.insert(pattern_id.clone(), PatternInfo {
-                id: pattern_id.clone(),
-                size: pattern.size,
-                usage_count: usage.count,
-                bytes_saved: usage.bytes_saved,
-                description: format!("{} pattern ({})", pattern.pattern_type, pattern.size),
-            });
+            info.insert(
+                pattern_id.clone(),
+                PatternInfo {
+                    id: pattern_id.clone(),
+                    size: pattern.size,
+                    usage_count: usage.count,
+                    bytes_saved: usage.bytes_saved,
+                    description: format!("{} pattern ({})", pattern.pattern_type, pattern.size),
+                },
+            );
         }
 
         info
@@ -516,9 +566,18 @@ impl PatternEngine {
             version: "1.0.0".to_string(),
             description: "Generic pattern-based compression for blockchain data".to_string(),
             deterministic: true,
-            memory_usage: std::mem::size_of_val(self) +
-                self.patterns.iter().map(|(k, v)| k.len() + v.data.len()).sum::<usize>(),
-            domains: self.config.fixed_patterns.iter().map(|p| p.name.clone()).collect(),
+            memory_usage: std::mem::size_of_val(self)
+                + self
+                    .patterns
+                    .iter()
+                    .map(|(k, v)| k.len() + v.data.len())
+                    .sum::<usize>(),
+            domains: self
+                .config
+                .fixed_patterns
+                .iter()
+                .map(|p| p.name.clone())
+                .collect(),
         }
     }
 
@@ -537,14 +596,19 @@ impl PatternEngine {
 
     /// Get memory usage estimate
     pub fn memory_usage(&self) -> usize {
-        std::mem::size_of_val(self) +
-        self.patterns.iter().map(|(k, v)| k.len() + v.data.len()).sum::<usize>()
+        std::mem::size_of_val(self)
+            + self
+                .patterns
+                .iter()
+                .map(|(k, v)| k.len() + v.data.len())
+                .sum::<usize>()
     }
 
     /// Better hash function for deterministic pattern IDs
     fn hash_data(&self, data: &[u8]) -> u64 {
         let mut hash = 5381u64; // djb2 hash
-        for &byte in data.iter().take(32) { // Use more bytes for better distribution
+        for &byte in data.iter().take(32) {
+            // Use more bytes for better distribution
             hash = hash.wrapping_mul(33).wrapping_add(byte as u64);
         }
 
@@ -571,7 +635,10 @@ impl PatternEngine {
     }
 
     /// Create pattern dictionary from serialized patterns
-    fn create_pattern_dictionary(&self, patterns: &[SerializedPattern]) -> Result<HashMap<String, SerializedPattern>, CompressionError> {
+    fn create_pattern_dictionary(
+        &self,
+        patterns: &[SerializedPattern],
+    ) -> Result<HashMap<String, SerializedPattern>, CompressionError> {
         let mut dict = HashMap::new();
         for pattern in patterns {
             dict.insert(pattern.id.clone(), pattern.clone());
@@ -580,7 +647,11 @@ impl PatternEngine {
     }
 
     /// Reconstruct patterns using stored pattern dictionary
-    fn reconstruct_patterns_with_dict(&self, data: &[u8], patterns: &HashMap<String, SerializedPattern>) -> Result<Vec<u8>, CompressionError> {
+    fn reconstruct_patterns_with_dict(
+        &self,
+        data: &[u8],
+        patterns: &HashMap<String, SerializedPattern>,
+    ) -> Result<Vec<u8>, CompressionError> {
         let mut result = Vec::new();
         let mut pos = 0;
 
@@ -611,7 +682,11 @@ impl PatternEngine {
     }
 
     /// Reconstruct common deterministic patterns (fallback method)
-    fn reconstruct_deterministic_pattern(&self, config: &FixedPatternConfig, pattern_id: u64) -> Option<Vec<u8>> {
+    fn reconstruct_deterministic_pattern(
+        &self,
+        config: &FixedPatternConfig,
+        pattern_id: u64,
+    ) -> Option<Vec<u8>> {
         // For common test patterns, use direct mapping
         match config.size {
             64 => {
@@ -625,13 +700,13 @@ impl PatternEngine {
                     101 => Some(vec![0x04; 64]), // 0x04
                     227 => Some(vec![0x05; 64]), // 0x05
                     219 => Some(vec![0x06; 64]), // 0x06
-                    95  => Some(vec![0x07; 64]), // 0x07
-                    87  => Some(vec![0x08; 64]), // 0x08
+                    95 => Some(vec![0x07; 64]),  // 0x07
+                    87 => Some(vec![0x08; 64]),  // 0x08
                     213 => Some(vec![0x09; 64]), // 0x09
                     205 => Some(vec![0x0A; 64]), // 0x0A
                     197 => Some(vec![0x0B; 64]), // 0x0B
-                    73  => Some(vec![0x0C; 64]), // 0x0C
-                    65  => Some(vec![0x0D; 64]), // 0x0D
+                    73 => Some(vec![0x0C; 64]),  // 0x0C
+                    65 => Some(vec![0x0D; 64]),  // 0x0D
                     191 => Some(vec![0x0E; 64]), // 0x0E
 
                     // Debug test patterns
@@ -664,8 +739,8 @@ impl PatternEngine {
                     101 => Some(vec![0x04; 32]), // 0x04
                     227 => Some(vec![0x05; 32]), // 0x05
                     219 => Some(vec![0x06; 32]), // 0x06
-                    95  => Some(vec![0x07; 32]), // 0x07
-                    87  => Some(vec![0x08; 32]), // 0x08
+                    95 => Some(vec![0x07; 32]),  // 0x07
+                    87 => Some(vec![0x08; 32]),  // 0x08
                     213 => Some(vec![0x09; 32]), // 0x09
 
                     // Debug test patterns
@@ -724,16 +799,14 @@ mod tests {
     #[test]
     fn test_pattern_engine_creation() {
         let config = PatternConfig {
-            fixed_patterns: vec![
-                FixedPatternConfig {
-                    name: "test_pattern".to_string(),
-                    size: 4,
-                    marker: 0xFF,
-                    max_count: 10,
-                    skip_zeros: true,
-                    description: "Test pattern".to_string(),
-                }
-            ],
+            fixed_patterns: vec![FixedPatternConfig {
+                name: "test_pattern".to_string(),
+                size: 4,
+                marker: 0xFF,
+                max_count: 10,
+                skip_zeros: true,
+                description: "Test pattern".to_string(),
+            }],
             variable_patterns: vec![],
             max_patterns: 100,
             min_usage_threshold: 1,
@@ -749,16 +822,14 @@ mod tests {
     #[test]
     fn test_basic_compression() {
         let config = PatternConfig {
-            fixed_patterns: vec![
-                FixedPatternConfig {
-                    name: "four_byte".to_string(),
-                    size: 4,
-                    marker: 0xFF,
-                    max_count: 10,
-                    skip_zeros: false,
-                    description: "Four byte pattern".to_string(),
-                }
-            ],
+            fixed_patterns: vec![FixedPatternConfig {
+                name: "four_byte".to_string(),
+                size: 4,
+                marker: 0xFF,
+                max_count: 10,
+                skip_zeros: false,
+                description: "Four byte pattern".to_string(),
+            }],
             variable_patterns: vec![],
             max_patterns: 100,
             min_usage_threshold: 1,

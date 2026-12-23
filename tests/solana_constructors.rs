@@ -43,3 +43,17 @@ fn wrong_raw_dictionary_silently_changes_output() -> Result<(), CompressionError
     assert_ne!(builtin.decompress(&compressed)?, input);
     Ok(())
 }
+
+#[cfg(feature = "zstd")]
+#[test]
+fn decompress_rejects_output_over_the_limit() {
+    let mut compressor = SolanaCompressor::without_dictionary(SolanaPreset::Mixed);
+    let data = vec![7u8; 2 * 1024 * 1024];
+    let compressed = compressor.compress(&data).unwrap();
+    let limited = SolanaCompressor::without_dictionary(SolanaPreset::Mixed)
+        .with_max_decompressed_size(1024 * 1024);
+    assert!(limited.decompress(&compressed).is_err());
+    let roomy = SolanaCompressor::without_dictionary(SolanaPreset::Mixed)
+        .with_max_decompressed_size(data.len());
+    assert_eq!(roomy.decompress(&compressed).unwrap(), data);
+}

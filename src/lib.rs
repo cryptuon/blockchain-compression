@@ -35,13 +35,15 @@
 //! let decompressed = compressor.decompress(&compressed).unwrap();
 //! ```
 
+pub mod algorithms;
 pub mod core;
 pub mod presets;
-pub mod algorithms;
 
 // Re-export commonly used items
-pub use core::traits::{CompressionStrategy, CompressionError, CompressionStats, CompressionMetadata};
 pub use algorithms::{EnhancedCTW, MultiPassCompressor, PracticalMaxCompression};
+pub use core::traits::{
+    CompressionError, CompressionMetadata, CompressionStats, CompressionStrategy,
+};
 
 // Re-export blockchain presets when available
 pub use presets::solana::SolanaCompressor;

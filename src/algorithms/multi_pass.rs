@@ -2,11 +2,11 @@
 //!
 //! Applies multiple compression strategies in sequence to achieve maximum compression.
 
-use crate::core::traits::{
-    CompressionStrategy, PipelineCompressionStrategy,
-    CompressionError, CompressionMetadata, CompressionStats
-};
 use crate::algorithms::enhanced_ctw::EnhancedCTW;
+use crate::core::traits::{
+    CompressionError, CompressionMetadata, CompressionStats, CompressionStrategy,
+    PipelineCompressionStrategy,
+};
 use std::collections::HashMap;
 
 /// Multi-pass compression engine that applies multiple strategies
@@ -89,7 +89,10 @@ impl MultiPassCompressor {
         let mut best_data = current_data.clone();
         let mut best_ratio = 1.0f32;
 
-        log::info!("Starting multi-pass compression with {} passes", self.max_passes);
+        log::info!(
+            "Starting multi-pass compression with {} passes",
+            self.max_passes
+        );
 
         for pass in 0..self.max_passes {
             // Apply compression strategy for this pass
@@ -116,7 +119,11 @@ impl MultiPassCompressor {
         Ok(best_data)
     }
 
-    fn apply_pass_strategy(&mut self, pass: usize, data: &[u8]) -> Result<Vec<u8>, CompressionError> {
+    fn apply_pass_strategy(
+        &mut self,
+        pass: usize,
+        data: &[u8],
+    ) -> Result<Vec<u8>, CompressionError> {
         let strategy_index = pass % self.pass_strategies.len();
         let strategy = &self.pass_strategies[strategy_index];
 
@@ -138,10 +145,10 @@ impl MultiPassCompressor {
             let mut found_pattern = false;
 
             // Check for 4-byte patterns
-            if pos + 8 <= data.len() && data[pos..pos+4] == data[pos+4..pos+8] {
+            if pos + 8 <= data.len() && data[pos..pos + 4] == data[pos + 4..pos + 8] {
                 result.push(0xFF); // Pattern marker
                 result.push(4); // Pattern length
-                result.extend_from_slice(&data[pos..pos+4]);
+                result.extend_from_slice(&data[pos..pos + 4]);
                 pos += 8;
                 found_pattern = true;
             }
@@ -159,7 +166,7 @@ impl MultiPassCompressor {
         // Use Enhanced CTW for context prediction
         #[cfg(feature = "deflate")]
         {
-            use flate2::{Compression, write::DeflateEncoder};
+            use flate2::{write::DeflateEncoder, Compression};
             use std::io::Write;
 
             let mut encoder = DeflateEncoder::new(Vec::new(), Compression::default());
@@ -181,7 +188,7 @@ impl MultiPassCompressor {
 
         // Find common 4-byte sequences
         for i in 0..data.len().saturating_sub(4) {
-            let sequence = &data[i..i+4];
+            let sequence = &data[i..i + 4];
             *dictionary.entry(sequence.to_vec()).or_insert(0usize) += 1;
         }
 
@@ -207,7 +214,7 @@ impl MultiPassCompressor {
             // Try to match dictionary entries
             for len in (4..=8).rev() {
                 if pos + len <= data.len() {
-                    let sequence = &data[pos..pos+len];
+                    let sequence = &data[pos..pos + len];
                     if let Some(&dict_id) = useful_dict.get(sequence) {
                         result.push(0xFE); // Dictionary marker
                         result.push(dict_id);
@@ -245,10 +252,9 @@ impl MultiPassCompressor {
     fn apply_best_available_compression(&self, data: &[u8]) -> Result<Vec<u8>, CompressionError> {
         #[cfg(feature = "zstd")]
         {
-            zstd::bulk::compress(data, 19)
-                .map_err(|e| CompressionError::Internal {
-                    message: format!("Zstd compression failed: {}", e)
-                })
+            zstd::bulk::compress(data, 19).map_err(|e| CompressionError::Internal {
+                message: format!("Zstd compression failed: {}", e),
+            })
         }
 
         #[cfg(all(feature = "lz4", not(feature = "zstd")))]
@@ -258,7 +264,7 @@ impl MultiPassCompressor {
 
         #[cfg(all(feature = "deflate", not(feature = "lz4"), not(feature = "zstd")))]
         {
-            use flate2::{Compression, write::DeflateEncoder};
+            use flate2::{write::DeflateEncoder, Compression};
             use std::io::Write;
 
             let mut encoder = DeflateEncoder::new(Vec::new(), Compression::best());
@@ -277,7 +283,8 @@ impl CompressionStrategy for MultiPassCompressor {
         let compressed = self.compress_with_passes(data)?;
 
         let compression_time = start_time.elapsed().as_nanos() as u64;
-        self.stats.record_compression(data.len(), compressed.len(), compression_time);
+        self.stats
+            .record_compression(data.len(), compressed.len(), compression_time);
 
         Ok(compressed)
     }
@@ -286,7 +293,7 @@ impl CompressionStrategy for MultiPassCompressor {
         // Multi-pass decompression would need to reverse each pass
         // For now, this is left as an exercise for complete implementation
         Err(CompressionError::Internal {
-            message: "Multi-pass decompression not yet implemented".to_string()
+            message: "Multi-pass decompression not yet implemented".to_string(),
         })
     }
 

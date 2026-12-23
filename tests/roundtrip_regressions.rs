@@ -29,5 +29,8 @@ fn practical_max_roundtrip_is_exact() {
     let mut compressor = PracticalMaxCompression::new();
     let compressed = compressor.compress(&input).expect("compress");
     let decompressed = compressor.decompress(&compressed).expect("decompress");
-    assert_eq!(input, decompressed, "decompressed bytes must equal the input");
+    assert_eq!(
+        input, decompressed,
+        "decompressed bytes must equal the input"
+    );
 }

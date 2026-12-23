@@ -9,13 +9,9 @@
 #[cfg(feature = "vault-integration")]
 mod vault_integration {
     use vault_core::compression::{
-        BlockchainCompressionAdapter,
-        CompressionStrategy,
+        create_account_compressor, create_archival_compressor, create_block_compressor,
+        create_general_compressor, BlockchainCompressionAdapter, CompressionStrategy,
         CompressionVersion,
-        create_block_compressor,
-        create_account_compressor,
-        create_general_compressor,
-        create_archival_compressor,
     };
 
     pub fn main() -> Result<(), Box<dyn std::error::Error>> {
@@ -102,8 +98,13 @@ mod vault_integration {
             let ratio = blockchain_data.len() as f64 / compressed.len() as f64;
             let version = adapter.version();
 
-            println!("{:12}: {} bytes ({:5.2}:1) [Version: {:?}]",
-                     config_name, compressed.len(), ratio, version);
+            println!(
+                "{:12}: {} bytes ({:5.2}:1) [Version: {:?}]",
+                config_name,
+                compressed.len(),
+                ratio,
+                version
+            );
         }
         println!();
 
@@ -168,7 +169,7 @@ mod vault_integration {
         // Add transaction amounts
         for _ in 0..5 {
             data.extend_from_slice(&1_000_000_000u64.to_le_bytes()); // 1 SOL
-            data.extend_from_slice(&100_000_000u64.to_le_bytes());   // 0.1 SOL
+            data.extend_from_slice(&100_000_000u64.to_le_bytes()); // 0.1 SOL
         }
 
         // Add instruction patterns
@@ -224,8 +225,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     // This demonstrates the same compression patterns that would be used
     // in SolanaVault, but using the blockchain-compression library directly
 
-    use blockchain_compression::presets::solana::{SolanaCompressor, SolanaPreset};
     use blockchain_compression::core::traits::CompressionStrategy;
+    use blockchain_compression::presets::solana::{SolanaCompressor, SolanaPreset};
 
     println!("This example shows how blockchain-compression integrates with SolanaVault.");
     println!("The actual integration uses the BlockchainCompressionAdapter wrapper.\n");
@@ -250,7 +251,12 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         assert_eq!(test_data, decompressed);
 
         let ratio = test_data.len() as f64 / compressed.len() as f64;
-        println!("{:30}: {:.2}:1 ratio ({} bytes)", description, ratio, compressed.len());
+        println!(
+            "{:30}: {:.2}:1 ratio ({} bytes)",
+            description,
+            ratio,
+            compressed.len()
+        );
     }
 
     println!("\n✅ All compression operations completed with perfect data integrity!");

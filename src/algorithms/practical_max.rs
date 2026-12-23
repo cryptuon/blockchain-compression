@@ -2,11 +2,15 @@
 //!
 //! This combines all compression techniques for maximum real-world compression ratios.
 
-use crate::core::traits::{CompressionStrategy, CompressionError, CompressionMetadata, CompressionStats};
-use crate::core::pattern_engine::{PatternEngine, PatternConfig, FixedPatternConfig, CompressionBackend};
-use crate::algorithms::enhanced_ctw::{EnhancedCTW, DataCharacteristics};
+use crate::algorithms::enhanced_ctw::{DataCharacteristics, EnhancedCTW};
 use crate::algorithms::multi_pass::MultiPassCompressor;
-use serde::{Serialize, Deserialize};
+use crate::core::pattern_engine::{
+    CompressionBackend, FixedPatternConfig, PatternConfig, PatternEngine,
+};
+use crate::core::traits::{
+    CompressionError, CompressionMetadata, CompressionStats, CompressionStrategy,
+};
+use serde::{Deserialize, Serialize};
 
 /// Practical Maximum Compression engine combining all techniques
 ///
@@ -211,7 +215,8 @@ impl PracticalMaxCompression {
         // Update statistics
         let total_ratio = data.len() as f32 / final_result.len() as f32;
         let compression_time = start_time.elapsed().as_nanos() as u64;
-        self.stats.record_compression(data.len(), final_result.len(), compression_time);
+        self.stats
+            .record_compression(data.len(), final_result.len(), compression_time);
 
         log::info!(
             "FINAL RESULT: {:.2}:1 compression ({} -> {} bytes) in {:?}",
@@ -264,7 +269,11 @@ impl PracticalMaxCompression {
         self.pattern_engine.compress(data)
     }
 
-    fn reconstruct_patterns(&self, data: &[u8], _pattern_data: &[u8]) -> Result<Vec<u8>, CompressionError> {
+    fn reconstruct_patterns(
+        &self,
+        data: &[u8],
+        _pattern_data: &[u8],
+    ) -> Result<Vec<u8>, CompressionError> {
         // Reconstruct patterns using the pattern engine
         self.pattern_engine.decompress(data)
     }
@@ -276,13 +285,11 @@ impl PracticalMaxCompression {
     }
 
     fn serialize_package(&self, package: &CompressedPackage) -> Result<Vec<u8>, CompressionError> {
-        bincode::serialize(package)
-            .map_err(|e| CompressionError::Serialization(e.to_string()))
+        bincode::serialize(package).map_err(|e| CompressionError::Serialization(e.to_string()))
     }
 
     fn deserialize_package(&self, data: &[u8]) -> Result<CompressedPackage, CompressionError> {
-        bincode::deserialize(data)
-            .map_err(|e| CompressionError::Serialization(e.to_string()))
+        bincode::deserialize(data).map_err(|e| CompressionError::Serialization(e.to_string()))
     }
 
     /// Get current compression statistics
@@ -321,10 +328,10 @@ impl CompressionStrategy for PracticalMaxCompression {
             version: "1.0.0".to_string(),
             description: "Maximum practical compression combining all techniques".to_string(),
             deterministic: false, // Due to adaptive behavior
-            memory_usage: std::mem::size_of::<Self>() +
-                         self.pattern_engine.memory_usage() +
-                         std::mem::size_of::<EnhancedCTW>() +
-                         std::mem::size_of::<MultiPassCompressor>(),
+            memory_usage: std::mem::size_of::<Self>()
+                + self.pattern_engine.memory_usage()
+                + std::mem::size_of::<EnhancedCTW>()
+                + std::mem::size_of::<MultiPassCompressor>(),
             domains: vec!["blockchain".to_string(), "solana".to_string()],
         }
     }
