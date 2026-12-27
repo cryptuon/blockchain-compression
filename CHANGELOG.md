@@ -19,6 +19,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Multi-pass compression evaluates each improvement against the current accepted buffer instead of a prior pass ratio (#66).
 - Examples report throughput in the correct units, and the random-data case is random.
 - Tests that could not pass.
 
