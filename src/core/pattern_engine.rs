@@ -778,4 +778,145 @@ mod tests {
         assert!(compressed.len() < data.len());
         assert_eq!(decompressed, data);
     }
+
+    fn backend_only_engine(backend: CompressionBackend) -> PatternEngine {
+        PatternEngine::new(PatternConfig {
+            fixed_patterns: vec![],
+            variable_patterns: vec![],
+            max_patterns: 100,
+            min_usage_threshold: 1,
+            auto_optimize: false,
+            backend,
+        })
+    }
+
+    fn backend_inputs() -> [Vec<u8>; 4] {
+        [
+            vec![],
+            vec![0xFF, 0x00, 0x01],
+            vec![0xA5; 4096],
+            (0u8..=255).cycle().take(513).collect(),
+        ]
+    }
+
+    #[cfg(any(feature = "deflate", feature = "lz4", feature = "zstd"))]
+    fn assert_backend_interop(
+        backend: CompressionBackend,
+        encode_fixture: impl Fn(&[u8]) -> Vec<u8>,
+        decode_frame: impl Fn(&[u8]) -> Vec<u8>,
+    ) {
+        for input in backend_inputs() {
+            let mut encoder = backend_only_engine(backend.clone());
+            let decoder = backend_only_engine(backend.clone());
+            let frame = encoder.compress(&input).unwrap();
+            assert_eq!(encoder.pattern_count(), 0);
+            assert_eq!(decoder.decompress(&frame).unwrap(), input);
+            assert_eq!(decode_frame(&frame), input);
+
+            // A separately encoded frame must work without the encoder's state.
+            let fixture = encode_fixture(&input);
+            assert_eq!(decoder.decompress(&fixture).unwrap(), input);
+        }
+    }
+
+    #[test]
+    fn test_backend_none_preserves_bytes() {
+        for input in backend_inputs() {
+            let mut engine = backend_only_engine(CompressionBackend::None);
+            let frame = engine.compress(&input).unwrap();
+            assert_eq!(frame, input);
+            assert_eq!(engine.decompress(&frame).unwrap(), input);
+            assert_eq!(engine.pattern_count(), 0);
+        }
+    }
+
+    #[cfg(feature = "deflate")]
+    #[test]
+    fn test_backend_raw_deflate_interop() {
+        use flate2::read::{DeflateDecoder, DeflateEncoder};
+        use flate2::Compression;
+        use std::io::Read;
+
+        assert_backend_interop(
+            CompressionBackend::Deflate { level: 6 },
+            |input| {
+                let mut frame = Vec::new();
+                DeflateEncoder::new(input, Compression::fast())
+                    .read_to_end(&mut frame)
+                    .unwrap();
+                frame
+            },
+            |frame| {
+                // Raw DEFLATE, not a zlib or gzip wrapper.
+                let mut output = Vec::new();
+                DeflateDecoder::new(frame).read_to_end(&mut output).unwrap();
+                output
+            },
+        );
+    }
+
+    #[cfg(feature = "lz4")]
+    #[test]
+    fn test_backend_size_prefixed_lz4_interop() {
+        assert_backend_interop(
+            CompressionBackend::Lz4 { acceleration: 1 },
+            |input| {
+                // Encode the four-byte little-endian length and raw block separately.
+                let mut frame = (input.len() as u32).to_le_bytes().to_vec();
+                frame.extend(lz4_flex::block::compress(input));
+                frame
+            },
+            |frame| {
+                let size = u32::from_le_bytes(frame[..4].try_into().unwrap()) as usize;
+                let output = lz4_flex::block::decompress(&frame[4..], size).unwrap();
+                assert_eq!(output.len(), size);
+                output
+            },
+        );
+    }
+
+    #[cfg(feature = "zstd")]
+    #[test]
+    fn test_backend_zstd_frame_interop() {
+        assert_backend_interop(
+            CompressionBackend::Zstd { level: 3 },
+            |input| zstd::stream::encode_all(input, 1).unwrap(),
+            |frame| {
+                assert_eq!(&frame[..4], &[0x28, 0xB5, 0x2F, 0xFD]);
+                zstd::stream::decode_all(frame).unwrap()
+            },
+        );
+    }
+
+    #[cfg(not(all(feature = "deflate", feature = "lz4", feature = "zstd")))]
+    fn assert_disabled_backend(backend: CompressionBackend, feature: &str) {
+        let mut engine = backend_only_engine(backend);
+        let expected = format!("enable '{feature}' feature");
+        for result in [engine.compress(b"data"), engine.decompress(b"data")] {
+            match result {
+                Err(CompressionError::Configuration { message }) => {
+                    assert!(message.contains(&expected), "{message}");
+                }
+                other => panic!("expected configuration error for {feature}, got {other:?}"),
+            }
+        }
+    }
+
+    #[cfg(not(feature = "deflate"))]
+    #[test]
+    fn test_backend_disabled_deflate() {
+        assert_disabled_backend(CompressionBackend::Deflate { level: 6 }, "deflate");
+    }
+
+    #[cfg(not(feature = "lz4"))]
+    #[test]
+    fn test_backend_disabled_lz4() {
+        assert_disabled_backend(CompressionBackend::Lz4 { acceleration: 1 }, "lz4");
+    }
+
+    #[cfg(not(feature = "zstd"))]
+    #[test]
+    fn test_backend_disabled_zstd() {
+        assert_disabled_backend(CompressionBackend::Zstd { level: 3 }, "zstd");
+    }
 }
