@@ -33,6 +33,7 @@ nav:
   - Getting Started: getting-started.md
   - Installation: installation.md
   - Usage Guide: usage-guide.md
+  - Corpus: corpus.md
   - Presets: presets.md
   - API Reference: api-reference.md
   - Examples: examples.md
