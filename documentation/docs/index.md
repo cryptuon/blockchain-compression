@@ -46,6 +46,10 @@ assert_eq!(data, decompressed.as_slice());
 
 Ratios are workload-dependent. Measure on a sample of your own data.
 
+## Used by
+
+- [SolanaVault](https://github.com/cryptuon/solanavault): a research prototype of a storage network for Solana block history. Its [`vault-core`](https://github.com/cryptuon/solanavault/blob/main/crates/vault-core/Cargo.toml) crate uses this library as a Git dependency with the `zstd` feature.
+
 ## Next Steps
 
 - [Getting Started](getting-started.md) -- install and run your first compression
