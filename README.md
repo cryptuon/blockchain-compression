@@ -227,6 +227,10 @@ documentation/        MkDocs site published at docs.cryptuon.com/blockchain-comp
 - [API details](docs/API.md): in-repo API documentation
 - [Examples](examples/): runnable code examples
 
+## Used by
+
+- [SolanaVault](https://github.com/cryptuon/solanavault): a research prototype of a storage network for Solana block history. Its [`vault-core`](https://github.com/cryptuon/solanavault/blob/main/crates/vault-core/Cargo.toml) crate uses this library as a Git dependency with the `zstd` feature.
+
 ## Contributing
 
 New contributors are very welcome, and the work is well scoped:
