@@ -347,18 +347,19 @@ impl PatternEngine {
     /// Apply backend compression after pattern replacement
     fn apply_backend_compression(&self, data: &[u8]) -> Result<Vec<u8>, CompressionError> {
         match &self.config.backend {
-            CompressionBackend::Deflate { level: _level } => {
+            CompressionBackend::Deflate { level } => {
                 #[cfg(feature = "deflate")]
                 {
                     use flate2::{write::DeflateEncoder, Compression};
                     use std::io::Write;
 
-                    let mut encoder = DeflateEncoder::new(Vec::new(), Compression::new(*_level));
+                    let mut encoder = DeflateEncoder::new(Vec::new(), Compression::new(*level));
                     encoder.write_all(data).map_err(CompressionError::Io)?;
                     encoder.finish().map_err(CompressionError::Io)
                 }
                 #[cfg(not(feature = "deflate"))]
                 {
+                    let _ = level;
                     Err(CompressionError::Configuration {
                         message: "DEFLATE backend not available, enable 'deflate' feature".to_string(),
                     })
@@ -377,15 +378,16 @@ impl PatternEngine {
                     })
                 }
             }
-            CompressionBackend::Zstd { level: _level } => {
+            CompressionBackend::Zstd { level } => {
                 #[cfg(feature = "zstd")]
                 {
-                    zstd::bulk::compress(data, *_level).map_err(|e| CompressionError::Internal {
+                    zstd::bulk::compress(data, *level).map_err(|e| CompressionError::Internal {
                         message: format!("Zstd compression failed: {}", e),
                     })
                 }
                 #[cfg(not(feature = "zstd"))]
                 {
+                    let _ = level;
                     Err(CompressionError::Configuration {
                         message: "Zstd backend not available, enable 'zstd' feature".to_string(),
                     })
