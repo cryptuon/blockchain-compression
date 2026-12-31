@@ -129,6 +129,12 @@ trip and prints one TSV row per file and codec:
 cargo run --release --example measure_dir --features zstd -- path/to/your/sample
 ```
 
+The filename column preserves readable UTF-8. Decode `\\` as a literal backslash,
+`\t`, `\r` and `\n` as tab, carriage return and newline, and `\xHH` as
+one byte (two uppercase hexadecimal digits) for non-UTF-8 filename bytes.
+Interpret escapes from left to right; on Unix this recovers the original filename
+bytes without adding TSV delimiters or records.
+
 ### Build and test from source
 
 These mirror [`.github/workflows/ci.yml`](.github/workflows/ci.yml); no network access is needed for tests.

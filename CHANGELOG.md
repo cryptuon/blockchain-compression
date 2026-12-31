@@ -19,6 +19,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- `measure_dir` now escapes filenames so tabs and newlines preserve the TSV layout and distinct non-UTF-8 Unix names stay distinguishable (#64).
 - Examples report throughput in the correct units, and the random-data case is random.
 - Tests that could not pass.
 

@@ -49,6 +49,7 @@ proptest = "1.4"
 hex = "0.4"
 base64 = "0.22"
 serde_json = { version = "1", features = ["raw_value"] }
+tempfile = "3"
 
 [[example]]
 name = "basic_usage"
@@ -65,6 +66,7 @@ required-features = ["zstd"]
 [[example]]
 name = "measure_dir"
 required-features = ["zstd"]
+test = true
 
 [[example]]
 name = "dict_setup_cost"
