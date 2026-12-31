@@ -365,7 +365,7 @@ impl PatternEngine {
             CompressionBackend::Lz4 { acceleration } => {
                 #[cfg(feature = "lz4")]
                 {
-                    use lz4_flex::compress_prepend_size;
+                    use lz4_flex::block::compress_prepend_size;
                     Ok(compress_prepend_size(data))
                 }
                 #[cfg(not(feature = "lz4"))]
@@ -413,7 +413,7 @@ impl PatternEngine {
             CompressionBackend::Lz4 { .. } => {
                 #[cfg(feature = "lz4")]
                 {
-                    use lz4_flex::decompress_size_prepended;
+                    use lz4_flex::block::decompress_size_prepended;
                     // Check the declared size before lz4_flex allocates for it.
                     if let Some(prefix) = data.get(..4) {
                         let declared = u32::from_le_bytes(prefix.try_into().unwrap());
