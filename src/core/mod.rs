@@ -4,6 +4,7 @@
 //! framework, including pattern engines and pipeline components.
 
 pub mod traits;
+pub mod limits;
 pub mod pattern_engine;
 
 pub use traits::{

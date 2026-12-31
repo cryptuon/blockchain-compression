@@ -3,6 +3,7 @@
 //! This module provides optimized compression configurations specifically designed
 //! for Solana blockchain data structures and patterns using Zstandard compression.
 
+pub use crate::core::limits::DEFAULT_MAX_DECOMPRESSED_SIZE;
 use crate::core::traits::{CompressionStrategy, CompressionError, CompressionMetadata, CompressionStats};
 use serde::{Deserialize, Serialize};
 
@@ -26,6 +27,8 @@ pub struct SolanaCompressor {
     decoder_dictionary: zstd::dict::DecoderDictionary<'static>,
     /// Compression statistics
     stats: CompressionStats,
+    /// Upper bound on decompressed output, so untrusted input cannot exhaust memory
+    max_decompressed_size: usize,
 }
 
 impl std::fmt::Debug for SolanaCompressor {
@@ -118,7 +121,21 @@ impl SolanaCompressor {
             decoder_dictionary: zstd::dict::DecoderDictionary::copy(&dictionary),
             dictionary: Some(dictionary),
             stats: CompressionStats::default(),
+            max_decompressed_size: DEFAULT_MAX_DECOMPRESSED_SIZE,
         }
+    }
+
+    /// Set the upper bound on decompressed output (default 64 MiB).
+    ///
+    /// `decompress` returns an error instead of producing more than `limit` bytes.
+    pub fn with_max_decompressed_size(mut self, limit: usize) -> Self {
+        self.max_decompressed_size = limit;
+        self
+    }
+
+    /// Upper bound on decompressed output
+    pub fn max_decompressed_size(&self) -> usize {
+        self.max_decompressed_size
     }
 
     /// Zstd compression level this compressor was built with
@@ -318,7 +335,7 @@ impl CompressionStrategy for SolanaCompressor {
                 // Use custom dictionary for decompression
                 #[cfg(feature = "zstd")]
                 {
-                    let mut decoder = zstd::stream::read::Decoder::with_prepared_dictionary(
+                    let decoder = zstd::stream::read::Decoder::with_prepared_dictionary(
                         data,
                         &self.decoder_dictionary,
                     )
@@ -326,11 +343,17 @@ impl CompressionStrategy for SolanaCompressor {
                         message: format!("Failed to create zstd decoder with dictionary: {}", e),
                     })?;
 
+                let limit = self.max_decompressed_size;
                 let mut decompressed = Vec::new();
-                decoder.read_to_end(&mut decompressed)
+                decoder.take((limit as u64).saturating_add(1)).read_to_end(&mut decompressed)
                     .map_err(|e| CompressionError::Internal {
                         message: format!("Failed to decompress with zstd: {}", e),
                     })?;
+                if decompressed.len() > limit {
+                    return Err(CompressionError::Internal {
+                        message: format!("decompressed output exceeds the {limit}-byte limit"),
+                    });
+                }
 
                 decompressed
                 }
