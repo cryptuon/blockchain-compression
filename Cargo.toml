@@ -20,6 +20,15 @@ default = ["deflate"]
 deflate = ["dep:flate2"]
 lz4 = ["dep:lz4_flex"]
 zstd = ["dep:zstd"]
+yellowstone = [
+    "zstd",
+    "dep:clap",
+    "dep:futures",
+    "dep:tokio",
+    "dep:tonic",
+    "dep:yellowstone-grpc-client",
+    "dep:yellowstone-grpc-proto",
+]
 
 [dependencies]
 # Core dependencies
@@ -43,6 +52,14 @@ zstd = { version = "0.14", optional = true }
 rayon = "1.8"
 rand = "0.9"
 
+# Only for the yellowstone_archive example (feature "yellowstone"); optional so plain builds and tests stay light.
+clap = { version = "4", default-features = false, features = ["std", "derive", "help", "usage"], optional = true }
+futures = { version = "0.3", optional = true }
+tokio = { version = "1", features = ["macros", "rt-multi-thread"], optional = true }
+tonic = { version = "0.14", features = ["tls-ring"], optional = true }
+yellowstone-grpc-client = { version = "17", optional = true }
+yellowstone-grpc-proto = { version = "14", default-features = false, optional = true }
+
 [dev-dependencies]
 criterion = "0.8"
 proptest = "1.4"
@@ -50,6 +67,11 @@ hex = "0.4"
 base64 = "0.22"
 serde_json = { version = "1", features = ["raw_value"] }
 tempfile = "3"
+
+[[example]]
+name = "yellowstone_archive"
+required-features = ["yellowstone"]
+test = true
 
 [[example]]
 name = "basic_usage"
