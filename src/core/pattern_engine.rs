@@ -155,8 +155,31 @@ pub struct PatternUsage {
     pub avg_benefit: f64,
 }
 
+impl PatternConfig {
+    /// Check that the configuration can be used by a [`PatternEngine`].
+    ///
+    /// Fixed-size patterns must have a non-zero size.
+    pub fn validate(&self) -> Result<(), CompressionError> {
+        if let Some(config) = self.fixed_patterns.iter().find(|c| c.size == 0) {
+            return Err(CompressionError::Configuration {
+                message: format!("fixed pattern '{}' has size 0", config.name),
+            });
+        }
+        Ok(())
+    }
+}
+
 impl PatternEngine {
+    /// Create a new pattern engine, rejecting an invalid configuration
+    pub fn try_new(config: PatternConfig) -> Result<Self, CompressionError> {
+        config.validate()?;
+        Ok(Self::new(config))
+    }
+
     /// Create a new pattern engine with the given configuration
+    ///
+    /// The configuration is not validated here; `compress` returns an error
+    /// for an invalid configuration. Use [`PatternEngine::try_new`] to reject it up front.
     pub fn new(config: PatternConfig) -> Self {
         Self {
             config,
@@ -204,6 +227,9 @@ impl PatternEngine {
 
     /// Apply pattern replacement to input data
     fn apply_patterns(&mut self, data: &[u8]) -> Result<Vec<u8>, CompressionError> {
+        // A zero-size pattern would match without advancing `pos`.
+        self.config.validate()?;
+
         let mut result = Vec::new();
         let mut pos = 0;
 
@@ -215,7 +241,7 @@ impl PatternEngine {
 
             // Try fixed-size patterns first
             for config in fixed_patterns {
-                if pos + config.size <= data.len() {
+                if config.size > 0 && pos + config.size <= data.len() {
                     let slice = &data[pos..pos + config.size];
 
                     // Skip all-zero patterns if configured
