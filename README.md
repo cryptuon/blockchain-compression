@@ -273,3 +273,8 @@ MIT
 **Related projects:** [commit-reveal](https://commit-reveal.cryptuon.com/) · [SolanaVault](https://solanavault.cryptuon.com/) · [Zig-EVM](https://zig-evm.cryptuon.com/)
 
 Docs: [docs.cryptuon.com/blockchain-compression](https://docs.cryptuon.com/blockchain-compression/) · Contact: [contact@cryptuon.com](mailto:contact@cryptuon.com)
+
+## Works with
+
+- [Yellowstone](https://github.com/rpcpool/yellowstone-grpc) (Solana gRPC streaming)
+
