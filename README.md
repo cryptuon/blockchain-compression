@@ -129,6 +129,12 @@ trip and prints one TSV row per file and codec:
 cargo run --release --example measure_dir --features zstd -- path/to/your/sample
 ```
 
+The filename column preserves readable UTF-8. Decode `\\` as a literal backslash,
+`\t`, `\r` and `\n` as tab, carriage return and newline, and `\xHH` as
+one byte (two uppercase hexadecimal digits) for non-UTF-8 filename bytes.
+Interpret escapes from left to right; on Unix this recovers the original filename
+bytes without adding TSV delimiters or records.
+
 ### Build and test from source
 
 These mirror [`.github/workflows/ci.yml`](.github/workflows/ci.yml); no network access is needed for tests.
@@ -158,6 +164,10 @@ cargo run --example performance_benchmark --features zstd
 
 Ratios depend entirely on your data. Measure on a sample of your own workload; a reproducible cross-workload benchmark
 is tracked in [#7](https://github.com/cryptuon/blockchain-compression/issues/7).
+
+With the `zstd` feature, `SolanaCompressor::with_level(preset, level)` overrides the level and keeps the built-in dictionary.
+Use `with_dictionary(preset, bytes)` or `without_dictionary(preset)` to keep the preset level with a custom dictionary or
+plain zstd. Save the exact dictionary for decoding. Using the wrong raw dictionary can silently corrupt the output.
 
 ## Installation
 
@@ -220,6 +230,10 @@ documentation/        MkDocs site published at docs.cryptuon.com/blockchain-comp
 - [User guide](https://docs.cryptuon.com/blockchain-compression/) (source in [`documentation/`](documentation/))
 - [API details](docs/API.md): in-repo API documentation
 - [Examples](examples/): runnable code examples
+
+## Used by
+
+- [SolanaVault](https://github.com/cryptuon/solanavault): a research prototype of a storage network for Solana block history. Its [`vault-core`](https://github.com/cryptuon/solanavault/blob/main/crates/vault-core/Cargo.toml) crate uses this library as a Git dependency with the `zstd` feature.
 
 ## Contributing
 

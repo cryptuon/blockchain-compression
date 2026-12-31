@@ -3,6 +3,9 @@
 //! This module provides a configurable pattern-based compression system that can
 //! be adapted for different blockchain data types and structures.
 
+#[cfg(feature = "deflate")]
+use super::limits::read_to_end_limited;
+use super::limits::{check_limit, DEFAULT_MAX_DECOMPRESSED_SIZE};
 use super::traits::{CompressionError, CompressionMetadata, CompressionStats, PatternCompressionStrategy, PatternInfo};
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
@@ -48,6 +51,8 @@ pub struct PatternEngine {
     next_pattern_id: u64,
     /// Compression statistics
     stats: CompressionStats,
+    /// Upper bound on decompressed output, so untrusted input cannot exhaust memory
+    max_decompressed_size: usize,
 }
 
 /// Configuration for pattern-based compression
@@ -155,8 +160,31 @@ pub struct PatternUsage {
     pub avg_benefit: f64,
 }
 
+impl PatternConfig {
+    /// Check that the configuration can be used by a [`PatternEngine`].
+    ///
+    /// Fixed-size patterns must have a non-zero size.
+    pub fn validate(&self) -> Result<(), CompressionError> {
+        if let Some(config) = self.fixed_patterns.iter().find(|c| c.size == 0) {
+            return Err(CompressionError::Configuration {
+                message: format!("fixed pattern '{}' has size 0", config.name),
+            });
+        }
+        Ok(())
+    }
+}
+
 impl PatternEngine {
+    /// Create a new pattern engine, rejecting an invalid configuration
+    pub fn try_new(config: PatternConfig) -> Result<Self, CompressionError> {
+        config.validate()?;
+        Ok(Self::new(config))
+    }
+
     /// Create a new pattern engine with the given configuration
+    ///
+    /// The configuration is not validated here; `compress` returns an error
+    /// for an invalid configuration. Use [`PatternEngine::try_new`] to reject it up front.
     pub fn new(config: PatternConfig) -> Self {
         Self {
             config,
@@ -164,7 +192,19 @@ impl PatternEngine {
             usage_stats: HashMap::new(),
             next_pattern_id: 1,
             stats: CompressionStats::new(),
+            max_decompressed_size: DEFAULT_MAX_DECOMPRESSED_SIZE,
         }
+    }
+
+    /// Set the upper bound on decompressed output (default 64 MiB).
+    pub fn with_max_decompressed_size(mut self, limit: usize) -> Self {
+        self.max_decompressed_size = limit;
+        self
+    }
+
+    /// Upper bound on decompressed output
+    pub fn max_decompressed_size(&self) -> usize {
+        self.max_decompressed_size
     }
 
     /// Compress data using pattern recognition
@@ -193,6 +233,7 @@ impl PatternEngine {
 
         // Step 2: Reconstruct patterns using deterministic approach
         let final_decompressed = self.reconstruct_patterns(&backend_decompressed)?;
+        check_limit(final_decompressed.len(), self.max_decompressed_size)?;
 
         // Record statistics
         let elapsed = start_time.elapsed();
@@ -204,6 +245,9 @@ impl PatternEngine {
 
     /// Apply pattern replacement to input data
     fn apply_patterns(&mut self, data: &[u8]) -> Result<Vec<u8>, CompressionError> {
+        // A zero-size pattern would match without advancing `pos`.
+        self.config.validate()?;
+
         let mut result = Vec::new();
         let mut pos = 0;
 
@@ -215,7 +259,7 @@ impl PatternEngine {
 
             // Try fixed-size patterns first
             for config in fixed_patterns {
-                if pos + config.size <= data.len() {
+                if config.size > 0 && pos + config.size <= data.len() {
                     let slice = &data[pos..pos + config.size];
 
                     // Skip all-zero patterns if configured
@@ -356,12 +400,8 @@ impl PatternEngine {
                 #[cfg(feature = "deflate")]
                 {
                     use flate2::read::DeflateDecoder;
-                    use std::io::Read;
 
-                    let mut decoder = DeflateDecoder::new(data);
-                    let mut decompressed = Vec::new();
-                    decoder.read_to_end(&mut decompressed).map_err(CompressionError::Io)?;
-                    Ok(decompressed)
+                    read_to_end_limited(DeflateDecoder::new(data), self.max_decompressed_size)
                 }
                 #[cfg(not(feature = "deflate"))]
                 {
@@ -374,6 +414,11 @@ impl PatternEngine {
                 #[cfg(feature = "lz4")]
                 {
                     use lz4_flex::decompress_size_prepended;
+                    // Check the declared size before lz4_flex allocates for it.
+                    if let Some(prefix) = data.get(..4) {
+                        let declared = u32::from_le_bytes(prefix.try_into().unwrap());
+                        check_limit(declared as usize, self.max_decompressed_size)?;
+                    }
                     decompress_size_prepended(data).map_err(|e| CompressionError::Internal {
                         message: format!("LZ4 decompression failed: {:?}", e),
                     })
@@ -777,5 +822,146 @@ mod tests {
         // Should find patterns and achieve some compression
         assert!(compressed.len() < data.len());
         assert_eq!(decompressed, data);
+    }
+
+    fn backend_only_engine(backend: CompressionBackend) -> PatternEngine {
+        PatternEngine::new(PatternConfig {
+            fixed_patterns: vec![],
+            variable_patterns: vec![],
+            max_patterns: 100,
+            min_usage_threshold: 1,
+            auto_optimize: false,
+            backend,
+        })
+    }
+
+    fn backend_inputs() -> [Vec<u8>; 4] {
+        [
+            vec![],
+            vec![0xFF, 0x00, 0x01],
+            vec![0xA5; 4096],
+            (0u8..=255).cycle().take(513).collect(),
+        ]
+    }
+
+    #[cfg(any(feature = "deflate", feature = "lz4", feature = "zstd"))]
+    fn assert_backend_interop(
+        backend: CompressionBackend,
+        encode_fixture: impl Fn(&[u8]) -> Vec<u8>,
+        decode_frame: impl Fn(&[u8]) -> Vec<u8>,
+    ) {
+        for input in backend_inputs() {
+            let mut encoder = backend_only_engine(backend.clone());
+            let decoder = backend_only_engine(backend.clone());
+            let frame = encoder.compress(&input).unwrap();
+            assert_eq!(encoder.pattern_count(), 0);
+            assert_eq!(decoder.decompress(&frame).unwrap(), input);
+            assert_eq!(decode_frame(&frame), input);
+
+            // A separately encoded frame must work without the encoder's state.
+            let fixture = encode_fixture(&input);
+            assert_eq!(decoder.decompress(&fixture).unwrap(), input);
+        }
+    }
+
+    #[test]
+    fn test_backend_none_preserves_bytes() {
+        for input in backend_inputs() {
+            let mut engine = backend_only_engine(CompressionBackend::None);
+            let frame = engine.compress(&input).unwrap();
+            assert_eq!(frame, input);
+            assert_eq!(engine.decompress(&frame).unwrap(), input);
+            assert_eq!(engine.pattern_count(), 0);
+        }
+    }
+
+    #[cfg(feature = "deflate")]
+    #[test]
+    fn test_backend_raw_deflate_interop() {
+        use flate2::read::{DeflateDecoder, DeflateEncoder};
+        use flate2::Compression;
+        use std::io::Read;
+
+        assert_backend_interop(
+            CompressionBackend::Deflate { level: 6 },
+            |input| {
+                let mut frame = Vec::new();
+                DeflateEncoder::new(input, Compression::fast())
+                    .read_to_end(&mut frame)
+                    .unwrap();
+                frame
+            },
+            |frame| {
+                // Raw DEFLATE, not a zlib or gzip wrapper.
+                let mut output = Vec::new();
+                DeflateDecoder::new(frame).read_to_end(&mut output).unwrap();
+                output
+            },
+        );
+    }
+
+    #[cfg(feature = "lz4")]
+    #[test]
+    fn test_backend_size_prefixed_lz4_interop() {
+        assert_backend_interop(
+            CompressionBackend::Lz4 { acceleration: 1 },
+            |input| {
+                // Encode the four-byte little-endian length and raw block separately.
+                let mut frame = (input.len() as u32).to_le_bytes().to_vec();
+                frame.extend(lz4_flex::block::compress(input));
+                frame
+            },
+            |frame| {
+                let size = u32::from_le_bytes(frame[..4].try_into().unwrap()) as usize;
+                let output = lz4_flex::block::decompress(&frame[4..], size).unwrap();
+                assert_eq!(output.len(), size);
+                output
+            },
+        );
+    }
+
+    #[cfg(feature = "zstd")]
+    #[test]
+    fn test_backend_zstd_frame_interop() {
+        assert_backend_interop(
+            CompressionBackend::Zstd { level: 3 },
+            |input| zstd::stream::encode_all(input, 1).unwrap(),
+            |frame| {
+                assert_eq!(&frame[..4], &[0x28, 0xB5, 0x2F, 0xFD]);
+                zstd::stream::decode_all(frame).unwrap()
+            },
+        );
+    }
+
+    #[cfg(not(all(feature = "deflate", feature = "lz4", feature = "zstd")))]
+    fn assert_disabled_backend(backend: CompressionBackend, feature: &str) {
+        let mut engine = backend_only_engine(backend);
+        let expected = format!("enable '{feature}' feature");
+        for result in [engine.compress(b"data"), engine.decompress(b"data")] {
+            match result {
+                Err(CompressionError::Configuration { message }) => {
+                    assert!(message.contains(&expected), "{message}");
+                }
+                other => panic!("expected configuration error for {feature}, got {other:?}"),
+            }
+        }
+    }
+
+    #[cfg(not(feature = "deflate"))]
+    #[test]
+    fn test_backend_disabled_deflate() {
+        assert_disabled_backend(CompressionBackend::Deflate { level: 6 }, "deflate");
+    }
+
+    #[cfg(not(feature = "lz4"))]
+    #[test]
+    fn test_backend_disabled_lz4() {
+        assert_disabled_backend(CompressionBackend::Lz4 { acceleration: 1 }, "lz4");
+    }
+
+    #[cfg(not(feature = "zstd"))]
+    #[test]
+    fn test_backend_disabled_zstd() {
+        assert_disabled_backend(CompressionBackend::Zstd { level: 3 }, "zstd");
     }
 }

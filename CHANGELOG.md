@@ -11,6 +11,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - `measure_dir` example for measuring the compression ratio on your own data (#36).
 - CI on GitHub Actions.
+- `SolanaCompressor::with_level`, `with_dictionary` and `without_dictionary` constructors (#26).
 
 ### Changed
 
@@ -20,8 +21,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Fixed
 
 - Multi-pass compression evaluates each improvement against the current accepted buffer instead of a prior pass ratio (#66).
+- `measure_dir` now escapes filenames so tabs and newlines preserve the TSV layout and distinct non-UTF-8 Unix names stay distinguishable (#64).
 - Examples report throughput in the correct units, and the random-data case is random.
 - Tests that could not pass.
+- `SolanaCompressor` without a dictionary decodes frames larger than 1 MiB, up to the
+  configured decompression cap.
 
 ## [0.1.0] - 2026-04-08
 
