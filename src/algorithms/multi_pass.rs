@@ -235,7 +235,7 @@ impl MultiPassCompressor {
 
         #[cfg(all(feature = "lz4", not(feature = "zstd")))]
         {
-            Ok(lz4_flex::compress_prepend_size(data))
+            Ok(lz4_flex::block::compress_prepend_size(data))
         }
 
         #[cfg(all(feature = "deflate", not(feature = "lz4"), not(feature = "zstd")))]

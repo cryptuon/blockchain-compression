@@ -3,7 +3,7 @@
 
 use blockchain_compression::core::traits::CompressionStrategy;
 use blockchain_compression::presets::solana::{SolanaCompressor, SolanaPreset};
-use rand::{rngs::StdRng, RngCore, SeedableRng};
+use rand::{rngs::StdRng, Rng, SeedableRng};
 use std::hint::black_box;
 use std::time::{Duration, Instant};
 

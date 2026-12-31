@@ -205,7 +205,7 @@ fn create_random_data(size: usize) -> Vec<u8> {
     // Seeded pseudo-random bytes: the worst case for any compressor. The
     // previous generator ((i * 7 + 13) % 256) repeated every 256 bytes and
     // compressed at more than 30:1, which is not a worst case.
-    use rand::{Rng, SeedableRng};
+    use rand::{RngExt, SeedableRng};
     let mut rng = rand::rngs::StdRng::seed_from_u64(42);
     (0..size).map(|_| rng.random::<u8>()).collect()
 }
