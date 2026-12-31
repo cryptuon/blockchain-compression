@@ -70,7 +70,12 @@ impl MultiPassCompressor {
         }
     }
 
-    /// Create with custom configuration
+    /// Create with custom configuration.
+    ///
+    /// A pass is accepted only if it shrinks the current accepted buffer and
+    /// its input/output size ratio is strictly greater than
+    /// `1.0 + improvement_threshold`. The threshold is evaluated independently
+    /// for every pass, not relative to an earlier pass's ratio.
     pub fn with_config(max_passes: usize, improvement_threshold: f32) -> Self {
         let mut compressor = Self::new();
         compressor.max_passes = max_passes;
@@ -85,35 +90,12 @@ impl MultiPassCompressor {
 
     /// Apply multi-pass compression
     pub fn compress_with_passes(&mut self, data: &[u8]) -> Result<Vec<u8>, CompressionError> {
-        let mut current_data = data.to_vec();
-        let mut best_data = current_data.clone();
-        let mut best_ratio = 1.0f32;
-
-        log::info!("Starting multi-pass compression with {} passes", self.max_passes);
-
-        for pass in 0..self.max_passes {
-            // Apply compression strategy for this pass
-            let compressed = self.apply_pass_strategy(pass, &current_data)?;
-            let ratio = current_data.len() as f32 / compressed.len() as f32;
-
-            log::info!("Pass {}: {:.2}:1 compression", pass + 1, ratio);
-
-            // Check if this pass improved compression
-            if ratio > best_ratio * (1.0 + self.improvement_threshold) {
-                best_data = compressed.clone();
-                best_ratio = ratio;
-                current_data = compressed; // Use for next pass
-            } else {
-                log::info!(
-                    "Stopping after {} passes (improvement < {:.1}%)",
-                    pass + 1,
-                    self.improvement_threshold * 100.0
-                );
-                break;
-            }
-        }
-
-        Ok(best_data)
+        run_passes(
+            data,
+            self.max_passes,
+            self.improvement_threshold,
+            |pass, current| self.apply_pass_strategy(pass, current),
+        )
     }
 
     fn apply_pass_strategy(&mut self, pass: usize, data: &[u8]) -> Result<Vec<u8>, CompressionError> {
@@ -268,6 +250,44 @@ impl MultiPassCompressor {
     }
 }
 
+fn run_passes(
+    data: &[u8],
+    max_passes: usize,
+    improvement_threshold: f32,
+    mut apply: impl FnMut(usize, &[u8]) -> Result<Vec<u8>, CompressionError>,
+) -> Result<Vec<u8>, CompressionError> {
+    let mut current_data = data.to_vec();
+    log::info!("Starting multi-pass compression with {} passes", max_passes);
+
+    for pass in 0..max_passes {
+        if current_data.is_empty() {
+            break;
+        }
+        let compressed = apply(pass, &current_data)?;
+        log::info!(
+            "Pass {}: {} -> {} bytes",
+            pass + 1,
+            current_data.len(),
+            compressed.len()
+        );
+
+        // Multiplying instead of dividing also handles a zero-byte result.
+        let meets_threshold = current_data.len() as f64
+            > compressed.len() as f64 * (1.0 + f64::from(improvement_threshold));
+        if compressed.len() < current_data.len() && meets_threshold {
+            current_data = compressed;
+        } else {
+            log::info!(
+                "Stopping after {} passes (required improvement not exceeded)",
+                pass + 1
+            );
+            break;
+        }
+    }
+
+    Ok(current_data)
+}
+
 impl CompressionStrategy for MultiPassCompressor {
     type Error = CompressionError;
 
@@ -382,6 +402,72 @@ mod tests {
         // Decompression is not implemented yet; make that explicit so the test
         // starts failing (and gets a real roundtrip check) once it is.
         assert!(compressor.decompress(&compressed).is_err());
+    }
+
+    // Script output sizes instead of relying on a codec's compressed byte count.
+    fn scripted_passes(
+        initial_size: usize,
+        max_passes: usize,
+        threshold: f32,
+        sizes: &[usize],
+    ) -> (Vec<u8>, usize) {
+        let mut calls = 0;
+        let result = run_passes(
+            &vec![0; initial_size],
+            max_passes,
+            threshold,
+            |pass, input| {
+                assert_eq!(pass, calls);
+                let expected = if pass == 0 {
+                    initial_size
+                } else {
+                    sizes[pass - 1]
+                };
+                assert_eq!(input.len(), expected);
+                calls += 1;
+                Ok(vec![calls as u8; sizes[pass]])
+            },
+        )
+        .unwrap();
+        (result, calls)
+    }
+
+    #[test]
+    fn test_multi_pass_successive_improvements() {
+        // The second ratio (40 / 30) is lower than the first (100 / 40),
+        // but still exceeds the 10% ratio-improvement threshold.
+        assert_eq!(scripted_passes(100, 2, 0.1, &[40, 30]), (vec![2; 30], 2));
+    }
+
+    #[test]
+    fn test_multi_pass_threshold_boundary() {
+        // A ratio equal to 1 + threshold is rejected; a greater one is accepted.
+        assert_eq!(scripted_passes(100, 2, 0.25, &[80]), (vec![0; 100], 1));
+        assert_eq!(scripted_passes(100, 1, 0.25, &[79]), (vec![1; 79], 1));
+        assert_eq!(scripted_passes(100, 3, 0.25, &[50, 40]), (vec![1; 50], 2));
+    }
+
+    #[test]
+    fn test_multi_pass_expansion_and_pass_limit() {
+        assert_eq!(scripted_passes(100, 3, 0.1, &[40, 45]), (vec![1; 40], 2));
+        assert_eq!(scripted_passes(100, 2, 0.1, &[40, 25, 10]), (vec![2; 25], 2));
+        assert_eq!(scripted_passes(100, 2, 0.0, &[100]), (vec![0; 100], 1));
+    }
+
+    #[test]
+    fn test_multi_pass_empty_and_zero_passes() {
+        assert_eq!(scripted_passes(0, 4, 0.1, &[]), (vec![], 0));
+        assert_eq!(scripted_passes(100, 0, 0.1, &[]), (vec![0; 100], 0));
+        assert_eq!(scripted_passes(100, 3, 0.1, &[0]), (vec![], 1));
+        let mut compressor = MultiPassCompressor::with_config(0, 0.1);
+        assert_eq!(
+            compressor.compress_with_passes(b"original").unwrap(),
+            b"original"
+        );
+        assert!(MultiPassCompressor::new()
+            .compress_with_passes(b"")
+            .unwrap()
+            .is_empty());
     }
 
     #[test]
