@@ -3,6 +3,9 @@
 //! A high-performance implementation optimized for blockchain data structures.
 
 use crate::core::traits::{CompressionStrategy, CompressionError, CompressionMetadata, CompressionStats};
+#[cfg(feature = "deflate")]
+use crate::core::limits::read_to_end_limited;
+use crate::core::limits::DEFAULT_MAX_DECOMPRESSED_SIZE;
 use std::collections::HashMap;
 
 /// Enhanced Context Tree Weighting implementation optimized for blockchain data
@@ -35,6 +38,9 @@ pub struct EnhancedCTW {
 
     /// Performance statistics
     stats: CompressionStats,
+
+    /// Upper bound on decompressed output, so untrusted input cannot exhaust memory
+    max_decompressed_size: usize,
 }
 
 /// Context tree for prediction
@@ -91,7 +97,19 @@ impl EnhancedCTW {
             prediction_accuracy: 0.0,
             total_predictions: 0,
             stats: CompressionStats::new(),
+            max_decompressed_size: DEFAULT_MAX_DECOMPRESSED_SIZE,
         }
+    }
+
+    /// Set the upper bound on decompressed output (default 64 MiB).
+    pub fn with_max_decompressed_size(mut self, limit: usize) -> Self {
+        self.max_decompressed_size = limit;
+        self
+    }
+
+    /// Upper bound on decompressed output
+    pub fn max_decompressed_size(&self) -> usize {
+        self.max_decompressed_size
     }
 
     /// Create with custom parameters
@@ -247,11 +265,9 @@ impl CompressionStrategy for EnhancedCTW {
         #[cfg(feature = "deflate")]
         {
             use flate2::read::DeflateDecoder;
-            use std::io::Read;
 
-            let mut decoder = DeflateDecoder::new(data);
-            let mut decompressed = Vec::new();
-            decoder.read_to_end(&mut decompressed)?;
+            let decompressed =
+                read_to_end_limited(DeflateDecoder::new(data), self.max_decompressed_size)?;
 
             let decompression_time = start_time.elapsed().as_nanos() as u64;
             // Note: Can't mutate self in decompress, so we skip recording here

@@ -3,6 +3,9 @@
 //! This module provides a configurable pattern-based compression system that can
 //! be adapted for different blockchain data types and structures.
 
+#[cfg(feature = "deflate")]
+use super::limits::read_to_end_limited;
+use super::limits::{check_limit, DEFAULT_MAX_DECOMPRESSED_SIZE};
 use super::traits::{CompressionError, CompressionMetadata, CompressionStats, PatternCompressionStrategy, PatternInfo};
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
@@ -48,6 +51,8 @@ pub struct PatternEngine {
     next_pattern_id: u64,
     /// Compression statistics
     stats: CompressionStats,
+    /// Upper bound on decompressed output, so untrusted input cannot exhaust memory
+    max_decompressed_size: usize,
 }
 
 /// Configuration for pattern-based compression
@@ -187,7 +192,19 @@ impl PatternEngine {
             usage_stats: HashMap::new(),
             next_pattern_id: 1,
             stats: CompressionStats::new(),
+            max_decompressed_size: DEFAULT_MAX_DECOMPRESSED_SIZE,
         }
+    }
+
+    /// Set the upper bound on decompressed output (default 64 MiB).
+    pub fn with_max_decompressed_size(mut self, limit: usize) -> Self {
+        self.max_decompressed_size = limit;
+        self
+    }
+
+    /// Upper bound on decompressed output
+    pub fn max_decompressed_size(&self) -> usize {
+        self.max_decompressed_size
     }
 
     /// Compress data using pattern recognition
@@ -216,6 +233,7 @@ impl PatternEngine {
 
         // Step 2: Reconstruct patterns using deterministic approach
         let final_decompressed = self.reconstruct_patterns(&backend_decompressed)?;
+        check_limit(final_decompressed.len(), self.max_decompressed_size)?;
 
         // Record statistics
         let elapsed = start_time.elapsed();
@@ -382,12 +400,8 @@ impl PatternEngine {
                 #[cfg(feature = "deflate")]
                 {
                     use flate2::read::DeflateDecoder;
-                    use std::io::Read;
 
-                    let mut decoder = DeflateDecoder::new(data);
-                    let mut decompressed = Vec::new();
-                    decoder.read_to_end(&mut decompressed).map_err(CompressionError::Io)?;
-                    Ok(decompressed)
+                    read_to_end_limited(DeflateDecoder::new(data), self.max_decompressed_size)
                 }
                 #[cfg(not(feature = "deflate"))]
                 {
@@ -400,6 +414,11 @@ impl PatternEngine {
                 #[cfg(feature = "lz4")]
                 {
                     use lz4_flex::decompress_size_prepended;
+                    // Check the declared size before lz4_flex allocates for it.
+                    if let Some(prefix) = data.get(..4) {
+                        let declared = u32::from_le_bytes(prefix.try_into().unwrap());
+                        check_limit(declared as usize, self.max_decompressed_size)?;
+                    }
                     decompress_size_prepended(data).map_err(|e| CompressionError::Internal {
                         message: format!("LZ4 decompression failed: {:?}", e),
                     })
